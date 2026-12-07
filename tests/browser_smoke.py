@@ -1,0 +1,112 @@
+"""Run with Playwright installed and Edge available. Uses only generated fixtures."""
+import hashlib
+import os
+import socket
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+import httpx
+from playwright.sync_api import expect, sync_playwright
+
+from .test_assistant import fixture
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def main():
+    with tempfile.TemporaryDirectory() as temp:
+        xlsx = Path(temp) / "expenses.xlsx"
+        xlsx.write_bytes(fixture())
+        digest = hashlib.sha256(xlsx.read_bytes()).digest()
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        base = f"http://127.0.0.1:{port}"
+        env = {**os.environ,"NOLAN_PORT":str(port),"NOLAN_DATA_DIR":temp,"NOLAN_NO_BROWSER":"1"}
+        command = ["cmd.exe","/d","/c","start.cmd"]
+        log = open(Path(temp) / "app.log","w+")
+        proc = subprocess.Popen(command,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT)
+        try:
+            for _ in range(160):
+                try:
+                    if httpx.get(base + "/api/health", timeout=.5, trust_env=False).json()["ready"]:
+                        break
+                except (httpx.HTTPError, ValueError, KeyError):
+                    pass
+                if proc.poll() is not None:
+                    log.seek(0)
+                    raise AssertionError(log.read())
+                time.sleep(.25)
+            else:
+                raise AssertionError("Windows launcher did not become ready.")
+            with sync_playwright() as p:
+                browser = p.chromium.launch(channel="msedge", headless=True)
+                page = browser.new_page(accept_downloads=True)
+                errors = []
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                page.goto(base)
+                expect(page.get_by_role("heading",name="Nolan's AI Assistant")).to_be_visible()
+                expect(page.locator("#connection")).to_contain_text("Ollama connected",timeout=12000)
+                expect(page.locator("#model")).to_have_value("qwen3.8:27b")
+                page.locator("#file").set_input_files(str(xlsx))
+                expect(page.locator("#sheet")).to_contain_text("Expenses")
+                page.locator("#sheet").select_option("Expenses")
+                page.locator("#preview").click()
+                expect(page.locator("#preview-data")).to_contain_text("Expenses!A1:D6")
+                page.locator("#group").select_option("Category")
+                page.locator("#duplicate-key").select_option("ID")
+                page.locator("#duplicates").select_option("first")
+                page.locator("#date-column").select_option("Date")
+                page.locator("#start").fill("2026-12-01")
+                page.locator("#end").fill("2026-12-31")
+                page.get_by_role("button",name="Analyze worksheet").click()
+                expect(page.locator("#results")).to_contain_text("Total: 0.30")
+                expect(page.locator("#results")).to_contain_text("2 of 5 data rows")
+                page.once("dialog",lambda d:d.dismiss())
+                page.locator("#export").click()
+                expect(page.locator("#export")).to_be_enabled()
+                page.once("dialog",lambda d:d.accept())
+                with page.expect_download() as event:
+                    page.locator("#export").click()
+                report = event.value
+                assert report.suggested_filename == "workbook-report.json"
+                assert '"total": "0.30"' in report.path().read_text(encoding="utf-8")
+                expect(page.locator("#export")).to_be_disabled()
+                assert hashlib.sha256(xlsx.read_bytes()).digest() == digest
+
+                page.locator("#message").fill("Reply with exactly: BROWSER_OK")
+                page.locator("#send").click()
+                expect(page.locator("#chat-status")).to_contain_text("Reply complete",timeout=120000)
+                expect(page.locator(".message.assistant")).to_contain_text("BROWSER_OK")
+                page.reload()
+                expect(page.locator(".message.assistant")).to_contain_text("BROWSER_OK")
+                page.locator("#new").click()
+                page.route("**/api/chat", lambda route: None)
+                page.locator("#message").fill("Cancel this request")
+                page.locator("#send").click()
+                expect(page.locator("#stop")).to_be_enabled()
+                page.locator("#stop").click()
+                expect(page.locator("#chat-status")).to_contain_text("Stopped")
+                expect(page.locator("#message")).to_have_value("Cancel this request")
+                page.unroute("**/api/chat")
+                page.locator("#history").select_option(label="Reply with exactly: BROWSER_OK")
+                page.once("dialog",lambda d:d.accept())
+                page.locator("#delete").click()
+                expect(page.locator(".message.assistant")).to_have_count(0)
+                page.reload()
+                expect(page.locator(".message.assistant")).to_have_count(0)
+                page.set_viewport_size({"width":390,"height":850})
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                assert not errors, errors
+                browser.close()
+                print("Windows Edge smoke passed: launcher, live Qwen chat and history, stop, Excel, confirmed export, mobile layout.")
+        finally:
+            subprocess.run(["taskkill","/PID",str(proc.pid),"/T","/F"],capture_output=True,check=False)
+            proc.wait(timeout=10)
+            log.close()
+
+
+if __name__ == "__main__":
+    main()

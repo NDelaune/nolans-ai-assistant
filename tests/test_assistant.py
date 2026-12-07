@@ -1,0 +1,166 @@
+import hashlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from datetime import date
+from zipfile import ZipFile
+
+import httpx
+from fastapi.testclient import TestClient
+from openpyxl import Workbook
+
+from assistant_app.server import create_app
+
+ORIGIN = "http://127.0.0.1:8765"
+CSV = b"ID,Category,Amount,Date\n1,Food,0.10,2026-12-01\n2,Food,0.20,2026-12-02\n2,Food,0.20,2026-12-02\n3,Office,12.34,2026-11-30\n4,Office,,bad\n"
+
+
+def fixture():
+    book = Workbook()
+    book.active.title = "Cover"
+    book.active.append(["Instructions"])
+    tab = book.create_sheet("Expenses")
+    for row in [("ID","Category","Amount","Date"), (1,"Food",0.1,date(2026,12,1)),
+                (2,"Food",0.2,date(2026,12,2)), (2,"Food",0.2,date(2026,12,2)),
+                (3,"Office",12.34,date(2026,11,30)), (4,"Office","=1+2","bad")]:
+        tab.append(row)
+    out = io.BytesIO()
+    book.save(out)
+    book.close()
+    return out.getvalue()
+
+
+class AppTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.calls = []
+        self.output = '{"message":{"content":"Blue"}}\n{"message":{"content":" fox"},"done":true}\n'
+        self.broken = False
+        self.app = create_app(self.tmp.name, transport=httpx.MockTransport(self.fake))
+        self.client = TestClient(self.app, base_url=ORIGIN)
+
+    def fake(self, req):
+        self.calls.append(req)
+        if self.broken:
+            raise httpx.ConnectError("stopped", request=req)
+        if req.url.path == "/api/tags":
+            return httpx.Response(200, json={"models":[{"name":"custom:local"},{"name":"qwen3.8:27b"},
+                {"name":"model:cloud"},{"name":"shadow:latest","remote_host":"https://ollama.com"}]})
+        return httpx.Response(200, text=self.output)
+
+    def post_file(self, endpoint="report", data=CSV, filename="data.csv", **params):
+        return self.client.post("/api/spreadsheet/" + endpoint, params={"filename":filename,**params}, content=data)
+
+    def test_home_and_assets(self):
+        for path in ("/","/app.js","/app.css","/api/health"):
+            with self.subTest(path=path):
+                r = self.client.get(path)
+                self.assertEqual(r.status_code, 200)
+                self.assertIn("no-store", r.headers["cache-control"])
+        self.assertIn("Content-Security-Policy", self.client.get("/").headers)
+
+    def test_reject_foreign_origin_host_and_cloud_backend(self):
+        self.assertEqual(self.client.get("/api/history", headers={"Origin":"https://other.site"}).status_code, 403)
+        self.assertEqual(self.client.get("/api/history", headers={"Host":"some-site.com"}).status_code, 400)
+        with self.assertRaises(ValueError):
+            create_app(self.tmp.name, ollama="https://ollama.com")
+
+    def test_only_local_models(self):
+        self.assertEqual(self.client.get("/api/models").json(), {"models":["custom:local","qwen3.8:27b"],"preferred":"qwen3.8:27b"})
+        self.assertEqual(self.client.post("/api/chat", json=self.chat("model:cloud")).status_code, 422)
+
+    def chat(self, model="custom:local"):
+        return {"model":model,"messages":[{"role":"user","content":"Reply Blue fox"}]}
+
+    def test_chat_chunks_use_selected_model(self):
+        r = self.client.post("/api/chat", json=self.chat())
+        lines = list(map(json.loads, r.text.splitlines()))
+        self.assertEqual(lines, [{"token":"Blue"},{"token":" fox"},{"done":True,"model":"custom:local"}])
+        payload = json.loads(self.calls[-1].content)
+        self.assertEqual(payload["model"],"custom:local")
+        self.assertEqual(payload["messages"][0]["role"],"system")
+
+    def test_ollama_failure_is_actionable(self):
+        self.broken = True
+        r = self.client.get("/api/models")
+        self.assertEqual(r.status_code,503)
+        self.assertIn("Start Ollama",r.json()["detail"])
+
+    def test_partial_chat_never_reports_done(self):
+        self.output = '{"message":{"content":"partial"}}\n'
+        lines = list(map(json.loads, self.client.post("/api/chat", json=self.chat()).text.splitlines()))
+        self.assertEqual(lines[0],{"token":"partial"})
+        self.assertIn("error", lines[-1])
+        self.assertNotIn("done",lines[-1])
+
+    def test_history_survives_new_app_and_deletes(self):
+        history = {"conversations":[{"id":"test-id-001","title":"Sample","model":"custom:local","messages":self.chat()["messages"]}]}
+        self.assertEqual(self.client.put("/api/history",json=history).status_code,200)
+        client = TestClient(create_app(self.tmp.name),base_url=ORIGIN)
+        self.assertEqual(client.get("/api/history").json(),history)
+        self.assertEqual(client.put("/api/history",json={"conversations":[]}).status_code,200)
+        self.assertEqual(self.client.get("/api/history").json(),{"conversations":[]})
+
+    def test_excel_multi_sheet_preview_and_range(self):
+        data = fixture()
+        self.assertEqual(self.post_file("inspect",data,"book.xlsx").json()["sheets"],["Cover","Expenses"])
+        result = self.post_file(data=data,filename="book.xlsx",sheet="Expenses",region="A1:D4",preview="true").json()
+        self.assertEqual(result["headers"],["ID","Category","Amount","Date"])
+        self.assertEqual(result["preview"][0][1],["1","Food","0.1","2026-12-01T00:00:00"])
+        self.assertEqual(result["reference"],"Expenses!A1:D4")
+
+    def test_exact_sheet_and_csv_totals_duplicates_and_dates(self):
+        data = fixture()
+        before = hashlib.sha256(data).hexdigest()
+        options = dict(amount="Amount",group="Category",date_column="Date",start="2026-12-01",
+                       end="2026-12-31",duplicate_key="ID",duplicates="first")
+        x = self.post_file(data=data,filename="demo.xlsx",sheet="Expenses",**options).json()
+        y = self.post_file(**options).json()
+        for r in (x,y):
+            self.assertEqual((r["total"],r["rows"],r["duplicate_rows"]),("0.30",2,[4]))
+            self.assertEqual((r["excluded_by_date"],r["invalid_dates"]),(1,1))
+            self.assertEqual(r["group_totals"],[["Food","0.30"]])
+        self.assertEqual(before,hashlib.sha256(data).hexdigest())
+        self.assertEqual(x["missing_formula"],1)
+
+    def test_formula_is_not_recalculated_or_replaced_with_zero(self):
+        r = self.post_file(data=fixture(),filename="book.xlsx",sheet="Expenses",region="A1:D6",amount="Amount").json()
+        self.assertEqual(r["missing_formula"],1)
+        self.assertEqual(r["invalid_amounts"],1)
+        self.assertEqual(r["missing_by_column"]["Amount"],1)
+
+    def test_cached_formula_has_warning_and_retains_value(self):
+        out = io.BytesIO()
+        with ZipFile(io.BytesIO(fixture())) as src, ZipFile(out,"w") as dest:
+            for name in src.namelist():
+                value = src.read(name)
+                if name == "xl/worksheets/sheet2.xml":
+                    value = value.replace(b"<f>1+2</f><v />", b"<f>1+2</f><v>3</v>")
+                dest.writestr(name,value)
+        r = self.post_file(data=out.getvalue(),filename="book.xlsx",sheet="Expenses",amount="Amount").json()
+        self.assertEqual((r["cached_formula"],r["missing_formula"],r["total"]),(1,0,"15.84"))
+
+    def test_invalid_files_ranges_and_headers_are_rejected(self):
+        for data,filename,params in [(b"bad","x.xlsx",{}),(CSV,"x.xlsm",{}),
+                                     (CSV,"x.csv",{"region":"A1:XFD100000"}),
+                                     (b"a,A\n1,2\n","x.csv",{"preview":"true"})]:
+            with self.subTest(filename=filename,params=params):
+                self.assertEqual(self.post_file(data=data,filename=filename,**params).status_code,422)
+        self.assertEqual(self.post_file(amount="No such column").status_code,422)
+
+
+@unittest.skipUnless(os.getenv("NOLAN_LIVE_MODEL"), "Set NOLAN_LIVE_MODEL to test local Ollama")
+class LiveOllama(unittest.TestCase):
+    def test_installed_model_produces_real_stream(self):
+        with tempfile.TemporaryDirectory() as path:
+            client = TestClient(create_app(path),base_url=ORIGIN)
+            model = os.environ["NOLAN_LIVE_MODEL"]
+            self.assertIn(model,client.get("/api/models").json()["models"])
+            r = client.post("/api/chat", json={"model":model,"messages":[{"role":"user","content":"Reply with exactly: LOCAL_OK"}]})
+            self.assertEqual(r.status_code,200)
+            chunks = list(map(json.loads,r.text.splitlines()))
+            self.assertEqual(chunks[-1],{"done":True,"model":model})
+            self.assertIn("LOCAL_OK", "".join(x.get("token","") for x in chunks).upper())

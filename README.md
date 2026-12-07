@@ -1,49 +1,49 @@
 # Nolan's AI Assistant
 
-A Windows-first assistant for working with local documents, data, and code using Ollama and your own models. The goal is not another chatbot: it is an assistant that shows its sources, previews changes before making them, and tells you what it could not verify.
+A Windows-first browser workspace for chatting with your installed Ollama models and checking Excel or CSV data. Chat, files, and calculations stay on your PC. Developed separately from Perseverance.
 
-**Status:** Build plan only. The application is not implemented yet.
+## Start on Windows
 
-## Three things that will make it stand out
+1. Install [Ollama](https://ollama.com/download) and [Python 3.11 or newer](https://www.python.org/downloads/). Start Ollama with at least one local model installed.
+2. Clone or download this repository. Double-click **start.cmd**, or run it from PowerShell:
 
-1. **A model switchboard you control.** Discover installed models, select one manually, and offer Fast and Thorough modes. Start by benchmarking a small and a larger Qwen model on the same tasks. Show the exact model, elapsed time, and outcome. No silent cloud fallback. Support compatible custom models after they are registered in Ollama, with a capability check rather than assuming every model can call tools or produce valid JSON.
-2. **Answers you can check.** Build read-only search over explicitly approved folders, with local citations to file names and line or section ranges. If the evidence is missing, say so. For spreadsheets and CSVs, let code calculate the totals; let the model explain them.
-3. **A visible plan, preview, and approval flow.** Give each job a timeline. Preview a proposed file write or patch, require approval for that exact change, and record the result. Make runs cancellable and give interrupted runs a clear status rather than silently repeating writes.
+       .\start.cmd
 
-## Chat box and Excel analysis
+3. The first run installs dependencies into a project-local virtual environment. The app opens [http://127.0.0.1:8765](http://127.0.0.1:8765). Leave the command window open while using it; press Ctrl+C there to stop it.
 
-### Chat box
+The app prefers `qwen3.8:27b` if installed. Otherwise choose any listed local model. Register custom models in Ollama first using the [Ollama import guide](https://docs.ollama.com/import), then select **Refresh models**. The app does not download a model or switch to a cloud model.
 
-- A message composer, Send and Stop buttons, and a streamed conversation. Show the active Ollama model beside the composer and let the user choose a model at the start of a chat.
-- Keep conversation history on the PC, with New Chat and Delete Chat controls. Let users attach a workbook explicitly and remove it from the conversation. Changing models must not silently send anything to a cloud endpoint.
-- If Ollama is offline or a response is cancelled, show the status next to the message. Retain the user's unsent draft and offer a retry rather than silently resending it.
+## What works
 
-### Excel analysis
+- **Chat:** model picker, streamed replies, Stop, local conversation history, and New Chat / Delete Chat. If a reply fails or is stopped, the unsaved prompt returns to the composer.
+- **Excel and CSV:** select a file, worksheet, header row, and optionally a range. Preview the columns, then choose an amount, category, date filter, and duplicate policy. The app calculates Decimal totals, flags blanks and duplicates, and reports the source cell range. To compare two periods, run the same report with each date filter. The source file is never edited. Formula results are not recalculated; cached results can be stale and unavailable results are counted, not silently replaced with zero.
+- **File context in chat:** opt into including a completed spreadsheet report, or matching snippets from explicitly selected text or Markdown files. Files are not automatically indexed or pushed to the model. Context keywords are matched locally; model-generated answers can still be wrong. Check the displayed cell references and line numbers.
+- **Export:** review a completed report and confirm downloading a separate JSON file. There is no server-side write to the workbook or export folder.
 
-- First support read-only `.xlsx` alongside CSV. List worksheets and let the user choose a sheet, a header row, and an optional range. Show a small preview before analyzing.
-- Let users ask for totals, counts, grouped summaries, period comparisons, duplicate rows, or missing values. Calculate results in code, not in the model. Return a short explanation, a table when useful, and references such as `Expenses!A2:F40`. Show the selected date range, row count, and exclusions so the totals can be checked.
-- Do not modify the source workbook, execute macros, or follow external links. Version 1 does not recalculate Excel formulas: use cached values when present, warn that they may be stale, and flag missing caches rather than substituting zero. Report unsupported file formats clearly.
-- Start with synthetic fixtures covering multiple sheets, blank cells, Excel dates, duplicate rows, and formula cells with and without cached results. Compare the same data in Excel and CSV to a known subtotal.
+## Limits and data
 
-## Architecture
+The workbook limit is 6 MiB and the selected area must fit within the first 64 columns and 10,000 rows. This version supports .xlsx and UTF-8 CSV, not .xls or macro-enabled files. Numeric text should use a decimal point without currency symbols or grouping separators. Blank or unrecognized amounts are flagged and excluded. A group summary contains up to 100 groups. Chat stores the last 20 conversations subject to a local size limit. Reference files and uploaded workbooks themselves are not retained. Conversation text can still contain data the user includes or the model quotes.
 
-Start with Python and FastAPI, a small browser UI served on localhost, and SQLite for conversations and run history. Keep the browser UI thin. An Ollama adapter handles model discovery, streamed chats, timeouts, and cancellation. Keep the model adapter separate from tools so new local models can be swapped in without rewriting workflows. Start with local text search; add local embeddings only if a small benchmark shows better retrieval.
+History is under `%LOCALAPPDATA%\NolansAIAssistant\history.sqlite3` on Windows; use **Delete Chat** to remove a conversation from displayed history. The UI and Ollama endpoints are local only. Use one browser tab for editing history; it is not a shared account service. Model weights, workbooks, databases, and credentials do not belong in this repo.
 
-Use Ollama's [model listing](https://docs.ollama.com/api/tags), [chat API](https://docs.ollama.com/api/chat), and [custom model import guide](https://docs.ollama.com/import). Validate structured model output in the application before it can become a tool request. No model weights, private prompts, local paths, data files, or secrets belong in the public repo.
+## Try a sample workbook
 
-## Build order and tests
+After the first launch, run this from the repository in a second PowerShell window:
 
-| Milestone | Build | Done when |
-| --- | --- | --- |
-| 1. Local chat | Chat box, model picker, streamed replies, local history, and a Windows start script. | Users can send and stop a reply, start or delete a conversation, and recover from an Ollama disconnect without losing their draft. |
-| 2. Ask your files | Folder opt-in, read-only indexing, and clickable citations. | A small fixed test set returns correct source citations, refuses answers without support, and cannot read outside an approved folder. |
-| 3. Excel and CSV analysis | Attach a workbook from chat, choose a sheet, flag duplicates, compute exact totals with Decimal, and preview report export. | Excel and CSV fixtures match expected totals; citations identify the source cells; the input file remains unchanged; rejection writes nothing and repeat approval creates only one export. |
-| 4. Reliability pass | Run history, error and restart handling, and a local model benchmark. | Tests cover invalid model output, service timeouts, cancellation, restarted sessions, and failed tool requests. Record actual Windows and test results before calling it ready. |
+    .\.venv\Scripts\python.exe examples/make_sample.py
 
-## First demo
+Open the generated sample-expenses.xlsx in the app. Set Amount to Amount, Group by to Category, Duplicate key to ID, and Duplicates to Keep first. The expected subtotal is 26.00. The generator will not overwrite an existing sample workbook.
 
-Select a local model, attach a synthetic Excel expense workbook in the chat box, and ask “What did I spend this month, by category?” Choose the sheet and resolve three flagged rows. Check the cell references and exact subtotal, then approve a separate report export. The original workbook stays unchanged. Do not add shell execution, account integrations, or autonomous background jobs to this first version.
+## Verify
 
-## Next commit
+After running the launcher once:
 
-Scaffold the Ollama adapter and Windows launcher, then add a fake model for deterministic tests and an opt-in live Ollama smoke test. Build the chat box and model picker before adding workbook attachments, integrations, or multi-agent orchestration. Keep model concurrency at one initially; measure latency and memory before adding parallel workers.
+    .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+    node --check assistant_app/static/app.js
+
+For a real Ollama test, set `$env:NOLAN_LIVE_MODEL = "qwen3.8:27b"` in PowerShell before running the suite. For the optional Windows Edge browser smoke:
+
+    .\.venv\Scripts\python.exe -m pip install playwright==1.65.3
+    .\.venv\Scripts\python.exe -m tests.browser_smoke
+
+The browser smoke uses a generated workbook, a temporary history database, and the actual launcher. It expects the local Qwen 27B model. No real spreadsheet is required. See [ROADMAP.md](ROADMAP.md) for the original build plan and ideas beyond this release.
