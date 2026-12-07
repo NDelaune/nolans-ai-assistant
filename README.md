@@ -30,6 +30,12 @@ The app prefers `qwen3.8:27b` if installed. Otherwise choose any listed local mo
 - **Read-only workbook checks:** encrypted files, macro components, external workbook links, embedded objects, suspicious archive paths, and oversized workbook parts are rejected before worksheet parsing. No workbook code or external data source is run.
 - **Private chat:** enable **Private chat (not saved)** before sending. This starts a separate conversation that is kept in the tab only and is never added to the app's chat database. Reloading, closing the tab, or leaving private mode discards it. The prompt still goes to the selected local Ollama model. This is not encryption, and ordinary saved chats are unchanged.
 
+## Attachment safety on Windows
+
+Workbook and reference-file uploads are limited to supported document types. On Windows, the app asks [Microsoft Defender Antivirus](https://learn.microsoft.com/en-us/defender-endpoint/command-line-arguments-microsoft-defender-antivirus) to scan a temporary copy before parsing or adding it to chat context. If Defender does not confirm a clean scan, the app stops and reports the incident; it never runs attachments or attempts to repair the original. The app does not alter your Windows Security settings. Defender's cloud protection or sample submission follows your Windows configuration.
+
+File analysis requires Microsoft Defender on Windows. If Defender is unavailable or busy, chat still works; attachment intake stops rather than silently skipping the check. A clean scan is not a guarantee. This feature does not watch the PC, check downloaded installers, stop running software, or replace antivirus and [Windows app reputation controls](https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app).
+
 ## Error reporting
 
 An error message includes an incident ID when the app records it. In **Diagnostics**, refresh recent incidents, see their suggested next steps, and optionally download or clear the report. At most 40 incidents are kept in memory per launcher session. Reports contain only time, operation, code, HTTP status, incident ID, and a preset suggestion. No prompts, filenames, workbook cells, keys, or stack traces are collected by this report. The app never sends it automatically.

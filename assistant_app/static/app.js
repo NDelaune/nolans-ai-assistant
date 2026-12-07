@@ -252,13 +252,13 @@ $("file").onchange = async () => {
   $("preview").disabled = true; $("sheet").replaceChildren();
   const current = version;
   if (!file) { status("file-status","No workbook selected."); return; }
-  status("file-status","Reading file details…");
+  status("file-status","Checking attachment with Microsoft Defender…");
   try {
     const data = await fileRequest("inspect",{});
     if (current !== version) return;
     setOptions($("sheet"), data.sheets, null);
     $("preview").disabled = false;
-    status("file-status", "Ready to preview. The source file will not be changed.");
+    status("file-status", data.scanner + " found no threats. Ready to preview.");
   } catch(error) { if (current === version) status("file-status",error.message,true); }
 };
 for (const id of ["sheet","header","region"]) $(id).oninput = invalidate;
@@ -336,11 +336,18 @@ $("docs").onchange = async () => {
     status("doc-status","Choose at most 10 text files, up to 128 KB each.",true); return;
   }
   try {
-    const result = await Promise.all(selection.map(async (f)=>({name:f.name, lines:(await f.text()).split(/\r?\n/)})));
+    status("doc-status", "Checking reference files with Microsoft Defender…");
+    const result = [];
+    for (const f of selection) {
+      if (current !== docVersion) return;
+      const params = new URLSearchParams({filename:f.name});
+      const checked = await (await api("/api/files/check?" + params,{method:"POST",body:f})).json();
+      result.push({name:f.name, lines:checked.text.split(/\r?\n/)});
+    }
     if (current !== docVersion) return;
     docs = result; $("include-docs").disabled = !docs.length;
-    status("doc-status",docs.length + " reference file(s) selected in this tab.");
-  } catch { if (current === docVersion) status("doc-status","Could not read the selected text files.",true); }
+    status("doc-status",docs.length + " reference file(s) passed the Defender check.");
+  } catch (error) { if (current === docVersion) status("doc-status",error.message,true); }
 };
 let diagnosticSnapshot = null;
 let diagnosticRequest = 0;

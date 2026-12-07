@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .diagnostics import Diagnostics
+from .file_safety import DefenderScanner, ScanBlocked, ScanUnavailable, checked_suffix
 from .sheets import MAX_BYTES, analyze, inspect, read_table
 
 STATIC = Path(__file__).with_name("static")
@@ -60,7 +61,7 @@ def event(data):
     return json.dumps(data, ensure_ascii=False) + "\n"
 
 
-def create_app(data_dir=None, ollama=OLLAMA, transport=None):
+def create_app(data_dir=None, ollama=OLLAMA, transport=None, scanner=None):
     address = urlsplit(ollama)
     if (address.scheme != "http" or address.hostname not in ALLOWED_ORIGIN_HOSTS
             or address.username or address.password or address.path not in ("", "/")
@@ -71,6 +72,7 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
               (Path(os.getenv("LOCALAPPDATA") or Path.home()) / "NolansAIAssistant")) / "history.sqlite3"
     lock = asyncio.Lock()
     diagnostics = Diagnostics()
+    scanner = DefenderScanner() if scanner is None else scanner
     request_token = secrets.token_urlsafe(32).encode('ascii')
     app = FastAPI(title="Nolan's AI Assistant", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
@@ -87,12 +89,15 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
 
     operations = {
         "/api/models": "models", "/api/chat": "chat", "/api/history": "history",
+        "/api/files/check": "attachment",
         "/api/spreadsheet/inspect": "spreadsheet", "/api/spreadsheet/report": "spreadsheet",
     }
 
     def fault_code(operation, status):
         if status == 413:
             return "REQUEST_TOO_LARGE"
+        if operation in {"spreadsheet", "attachment"} and status in {423, 503}:
+            return "ATTACHMENT_BLOCKED" if status == 423 else "FILE_SCAN_UNAVAILABLE"
         if status == 503 and operation in {"models", "chat"}:
             return "OLLAMA_UNAVAILABLE"
         if status == 409 and operation == "chat":
@@ -272,11 +277,36 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
             data.extend(chunk)
         return bytes(data)
 
+    async def require_scanned(data, filename, allowed):
+        try:
+            suffix = checked_suffix(data, filename, allowed)
+            await asyncio.to_thread(scanner, data, suffix)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except ScanBlocked as exc:
+            raise HTTPException(423, str(exc)) from exc
+        except ScanUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        return "Microsoft Defender"
+
+    @app.post("/api/files/check")
+    async def check_text_attachment(request: Request, filename: str = Query(max_length=255)):
+        data = await upload(request)
+        if not data or len(data) > 128000:
+            raise HTTPException(422, "Choose a nonempty text file up to 128 KB.")
+        engine = await require_scanned(data, filename, {".txt", ".md"})
+        try:
+            value = data.decode("utf-8-sig")
+        except UnicodeError as exc:
+            raise HTTPException(422, "Choose a UTF-8 text or Markdown file.") from exc
+        return {"scanner": engine, "text": value}
+
     @app.post("/api/spreadsheet/inspect")
     async def workbook(request: Request, filename: str = Query(max_length=255)):
         data = await upload(request)
+        engine = await require_scanned(data, filename, {".xlsx", ".csv"})
         try:
-            return {"sheets": await asyncio.to_thread(inspect, data, filename)}
+            return {"sheets": await asyncio.to_thread(inspect, data, filename), "scanner": engine}
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
@@ -291,6 +321,7 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
         preview: bool = False,
     ):
         data = await upload(request)
+        engine = await require_scanned(data, filename, {".xlsx", ".csv"})
 
         def calculate():
             fields, rows, citation, warnings = read_table(data, filename, sheet, region, header)
@@ -301,7 +332,8 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
             return result
 
         try:
-            return await asyncio.to_thread(calculate)
+            result = await asyncio.to_thread(calculate)
+            return {"scanner": engine, **result}
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         except Exception as exc:

@@ -21,7 +21,7 @@
 <div class="actions"><button class="primary" id="send" type="submit">Send</button><button type="button" id="stop" disabled>Stop</button></div><p id="chat-status" class="status" role="status"></p></form>
 </section><div class="stack"><section id="workbook-work" class="panel">
 <div class="head"><div><p class="eyebrow">02 / WORKBOOK</p><h2>Excel &amp; CSV</h2></div><span class="badge">Read only</span></div>
-<p>Choose a workbook, pick a worksheet, and preview the columns before calculating.</p>
+<p>Choose a workbook, pick a worksheet, and preview the columns. Microsoft Defender must clear the file before analysis.</p>
 <label>Workbook <input id="file" type="file" accept=".xlsx,.csv"></label><p class="status" id="file-status" role="status"></p>
 <div class="grid"><label>Worksheet <select id="sheet"></select></label><label>Header row <input id="header" type="number" min="1" max="10000" value="1"></label></div>
 <label>Cell range <input id="region" placeholder="Whole sheet, or A1:F200" maxlength="32"></label>
@@ -33,7 +33,7 @@
 <button class="primary" type="submit">Analyze worksheet</button></fieldset></form>
 <div id="results" aria-live="polite" class="results"></div><button type="button" id="export" disabled>Review and download report</button>
 </section><section class="panel"><p class="eyebrow">03 / SOURCES</p><h2>Reference files</h2>
-<p>Choose up to 10 small .txt or .md files. Only matching lines are included, and only if you opt in for a message.</p>
+<p>Choose up to 10 small .txt or .md files. The local app checks them with Defender first. Matching lines go to Ollama only if you opt in for a message.</p>
 <label>Text or Markdown <input type="file" id="docs" accept=".txt,.md" multiple></label><p id="doc-status" class="status" role="status"></p></section></div>
 </main>
 <section class="overview diagnostics" aria-labelledby="diagnostics-title">

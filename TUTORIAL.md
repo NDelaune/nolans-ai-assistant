@@ -43,7 +43,7 @@ Keep the app running. Open a **second** PowerShell window in the extracted proje
 The command creates `sample-expenses.xlsx` in that folder. If the file already exists, use the existing copy or rename it before rerunning the generator. It will not overwrite an existing file.
 
 1. In **Excel & CSV**, choose `sample-expenses.xlsx` under **Workbook**. Choose the **Expenses** worksheet, keep **Header row** at `1`, and leave **Cell range** blank.
-2. Select **Preview worksheet**. Check that the headers are **ID**, **Category**, **Amount**, and **Date**.
+2. Wait for **Microsoft Defender found no threats**, then select **Preview worksheet**. Check that the headers are **ID**, **Category**, **Amount**, and **Date**.
 3. In **Report settings**, set **Amount** to **Amount**, **Group by** to **Category**, **Duplicate key** to **ID**, and **Duplicates** to **Keep first**. Leave the date filters blank for this demo. Select **Analyze worksheet**.
 4. Compare the result with the expected values:
 
@@ -69,6 +69,7 @@ For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The sel
 | `py` not recognized | Install Python with the Windows launcher. Open a new terminal and check `py -3 --version`. |
 | Browser cannot connect | Check that the launcher window is still open. If it says the port is busy, check whether the assistant is already running at [localhost:8765](http://127.0.0.1:8765/). |
 | **Preview worksheet** reports a header or range problem | Confirm the worksheet and header row. For a smaller selection, use a range like `A1:F200`. Supported inputs are `.xlsx` and UTF-8 CSV. |
+| File check blocked or Defender unavailable | Do not bypass the warning or turn off antivirus. Check **Windows Security** and **Diagnostics**. If the file came from an unfamiliar sender, ask for a clean copy from a trusted source. |
 | **Local session not recognized** | Reload the assistant tab. A restart creates a new request token for the current launcher session. |
 | An error has an incident ID | Scroll to **Diagnostics** and look for the matching ID and next step. You can **Download error report** if needed. It does not include prompts, filenames, or workbook cells and is not sent automatically. |
 

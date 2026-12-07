@@ -9,12 +9,13 @@ ACTIONS = {
     "chat": "Confirm the local model is available, then try again.",
     "spreadsheet": "Check the file format, sheet, header row, and range, then try again.",
     "history": "Check write access and free disk space for local history.",
+    "attachment": "Check the selected file and the antivirus status in Windows Security.",
 }
 EVENT_CODES = frozenset({
     "OLLAMA_UNAVAILABLE", "MODEL_NOT_AVAILABLE", "REPLY_ALREADY_RUNNING",
     "OLLAMA_GENERATION_FAILED", "CHAT_STREAM_INCOMPLETE", "OLLAMA_STREAM_LOST",
     "SPREADSHEET_INVALID", "HISTORY_ERROR", "REQUEST_TOO_LARGE",
-    "INVALID_REQUEST", "LOCAL_INTERNAL_ERROR",
+    "INVALID_REQUEST", "LOCAL_INTERNAL_ERROR", "ATTACHMENT_BLOCKED", "FILE_SCAN_UNAVAILABLE",
 })
 
 

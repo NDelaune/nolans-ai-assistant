@@ -5,12 +5,16 @@ import os
 import tempfile
 import unittest
 from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 from zipfile import ZipFile
 
 import httpx
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
+from assistant_app.file_safety import DefenderScanner, ScanBlocked, ScanUnavailable
 from assistant_app.server import create_app
 
 ORIGIN = "http://127.0.0.1:8765"
@@ -45,8 +49,15 @@ class AppTests(unittest.TestCase):
         self.calls = []
         self.output = '{"message":{"content":"Blue"}}\n{"message":{"content":" fox"},"done":true}\n'
         self.broken = False
-        self.app = create_app(self.tmp.name, transport=httpx.MockTransport(self.fake))
+        self.scan_error = None
+        self.scan_calls = []
+        self.app = create_app(self.tmp.name, transport=httpx.MockTransport(self.fake), scanner=self.fake_scan)
         self.client = local_client(self.app)
+
+    def fake_scan(self, data, suffix):
+        self.scan_calls.append((data, suffix))
+        if self.scan_error is not None:
+            raise self.scan_error
 
     def fake(self, req):
         self.calls.append(req)
@@ -91,6 +102,33 @@ class AppTests(unittest.TestCase):
         self.assertEqual(next_session.get("/api/history", headers={"X-Local-Request":session.json()["token"]}).status_code, 403)
         self.assertEqual(self.client.put("/api/history", content="{}", headers={"Content-Type":"text/plain"}).status_code, 415)
         self.assertEqual(self.client.get("/api/history").status_code, 200)
+
+    def test_rejected_attachment_never_reaches_parser(self):
+        self.scan_error = ScanBlocked("Defender did not return a clean result.")
+        data = fixture()
+        with patch("assistant_app.server.read_table") as parser:
+            result = self.post_file(data=data, filename="private-workbook.xlsx")
+        self.assertEqual(result.status_code, 423)
+        parser.assert_not_called()
+        self.assertEqual(self.scan_calls, [(data, ".xlsx")])
+        self.assertEqual(self.client.get("/api/diagnostics").json()["events"][0]["code"], "ATTACHMENT_BLOCKED")
+        self.scan_error = ScanUnavailable("Defender is unavailable.")
+        self.assertEqual(self.post_file(data=data, filename="private-workbook.xlsx").status_code, 503)
+
+    def test_unknown_or_disguised_executables_never_reach_scanner(self):
+        for name in ("not-a-workbook.exe", "disguised.xlsx", "disguised.csv"):
+            r = self.post_file("inspect", b"MZ synthetic test bytes only", name)
+            self.assertEqual(r.status_code, 422)
+        self.assertEqual(self.scan_calls, [])
+
+    def test_reference_file_returns_only_scanned_utf8(self):
+        r = self.client.post("/api/files/check", params={"filename":"reference.md"}, content=b"# Test reference")
+        self.assertEqual(r.json(), {"scanner":"Microsoft Defender","text":"# Test reference"})
+        self.assertEqual(self.scan_calls, [(b"# Test reference", ".md")])
+        self.scan_error = ScanBlocked("Not a clean verdict.")
+        r = self.client.post("/api/files/check", params={"filename":"reference.md"}, content=b"Do not return.")
+        self.assertEqual(r.status_code, 423)
+        self.assertNotIn("Do not return.", r.text)
 
     def test_spreadsheet_intake_rejects_forbidden_parts(self):
         source = fixture()
@@ -221,6 +259,31 @@ class AppTests(unittest.TestCase):
             with self.subTest(filename=filename,params=params):
                 self.assertEqual(self.post_file(data=data,filename=filename,**params).status_code,422)
         self.assertEqual(self.post_file(amount="No such column").status_code,422)
+
+
+class DefenderAdapterTests(unittest.TestCase):
+    def test_success_scans_temporary_copy_and_rechecks_new_bytes(self):
+        paths = []
+        def run(args, **options):
+            paths.append(Path(args[5]))
+            self.assertEqual(paths[-1].read_bytes(), b"synthetic fixture")
+            self.assertEqual(args[-1], "-DisableRemediation")
+            self.assertEqual(options["timeout"], 40)
+            return SimpleNamespace(returncode=0)
+        scan = DefenderScanner(command=lambda: Path("MpCmdRun.exe"), run=run)
+        scan(b"synthetic fixture", ".txt")
+        scan(b"synthetic fixture", ".txt")
+        scan(b"synthetic fixture", ".md")
+        self.assertEqual(len(paths), 2)
+        self.assertTrue(all(not p.exists() for p in paths))
+
+    def test_nonzero_or_missing_scanner_fails_closed(self):
+        scan = DefenderScanner(command=lambda: Path("MpCmdRun.exe"), run=lambda *a, **k: SimpleNamespace(returncode=2))
+        with self.assertRaises(ScanBlocked):
+            scan(b"synthetic fixture", ".txt")
+        scan = DefenderScanner(command=lambda: None)
+        with self.assertRaises(ScanUnavailable):
+            scan(b"synthetic fixture", ".txt")
 
 
 @unittest.skipUnless(os.getenv("NOLAN_LIVE_MODEL"), "Set NOLAN_LIVE_MODEL to test local Ollama")
