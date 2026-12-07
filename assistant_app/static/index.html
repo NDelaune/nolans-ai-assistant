@@ -15,7 +15,7 @@
 <div class="head"><div><p class="eyebrow">01 / CHAT</p><h2>Conversation</h2></div><div class="actions"><button id="new">New chat</button><button id="delete">Delete chat</button></div></div>
 <div class="toolbar"><label>Local model <select id="model"></select></label><button id="refresh">Refresh models</button><label>History <select id="history"></select></label></div>
 <div id="messages" class="messages" aria-label="Conversation messages"></div>
-<form id="chat-form"><label>Your message<textarea id="message" placeholder="Ask a question, or explain the spreadsheet results…" rows="3" maxlength="10000"></textarea></label>
+<form id="chat-form"><label class="check"><input type="checkbox" id="private-mode"> Private chat (not saved)</label><label>Your message<textarea id="message" autocomplete="off" placeholder="Ask a question, or explain the spreadsheet results…" rows="3" maxlength="10000"></textarea></label>
 <label class="check"><input id="include-report" type="checkbox" disabled> Include the spreadsheet result in this message</label>
 <label class="check"><input id="include-docs" type="checkbox" disabled> Include matching snippets from the reference files</label>
 <div class="actions"><button class="primary" id="send" type="submit">Send</button><button type="button" id="stop" disabled>Stop</button></div><p id="chat-status" class="status" role="status"></p></form>

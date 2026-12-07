@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import re
+import secrets
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -70,6 +71,7 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
               (Path(os.getenv("LOCALAPPDATA") or Path.home()) / "NolansAIAssistant")) / "history.sqlite3"
     lock = asyncio.Lock()
     diagnostics = Diagnostics()
+    request_token = secrets.token_urlsafe(32).encode('ascii')
     app = FastAPI(title="Nolan's AI Assistant", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
@@ -114,8 +116,20 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
             origin is not None and origin != f"http://{request.headers.get('host', '')}"
         ):
             return JSONResponse({"detail": "This assistant only accepts same-origin local requests."}, 403)
-        operation = operations.get(request.url.path)
+        path = request.url.path
+        if path.startswith("/api/") and path not in {"/api/session", "/api/health"}:
+            supplied = request.headers.get("X-Local-Request", "")
+            if not secrets.compare_digest(supplied.encode("utf-8"), request_token):
+                return JSONResponse({"detail": "Local session not recognized. Reload the assistant and try again."}, 403,
+                                    headers={"Cache-Control": "no-store"})
+        operation = operations.get(path)
         header = request.headers.get("content-length")
+        if (path, request.method) in {("/api/chat", "POST"), ("/api/history", "PUT")}:
+            media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            if media_type != "application/json":
+                response = JSONResponse({"detail": "Expected an application/json request."}, 415)
+                response.headers["X-Incident-ID"] = diagnostics.add(operation, "INVALID_REQUEST", 415)
+                return response
         if request.method in {"POST", "PUT", "PATCH"}:
             limit = MAX_BYTES if request.url.path.startswith("/api/spreadsheet/") else 1024 * 1024
             if not header or not header.isdecimal():
@@ -138,6 +152,9 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         response.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
         return response
 
@@ -161,6 +178,11 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
     def clear_errors():
         diagnostics.clear()
         return {"cleared": True}
+
+    @app.get("/api/session")
+    def session():
+        # A same-origin UI reads this once. It is not a login or protection from local processes.
+        return {"token": request_token.decode("ascii")}
 
     @app.get("/api/health")
     def health():

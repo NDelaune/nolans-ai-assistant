@@ -24,6 +24,12 @@ The app prefers `qwen3.8:27b` if installed. Otherwise choose any listed local mo
 - **File context in chat:** opt into including a completed spreadsheet report, or matching snippets from explicitly selected text or Markdown files. Files are not automatically indexed or pushed to the model. Context keywords are matched locally; model-generated answers can still be wrong. Check the displayed cell references and line numbers.
 - **Export:** review a completed report and confirm downloading a separate JSON file. There is no server-side write to the workbook or export folder.
 
+## Security and privacy
+
+- **Browser request protection:** the app remains on localhost. Its UI receives a fresh request token each time the app starts. The API also checks the request's origin and hostname. If a browser tab was left open across an app restart, reload it. These checks protect against web origins, not untrusted software already running on the same PC.
+- **Read-only workbook checks:** encrypted files, macro components, external workbook links, embedded objects, suspicious archive paths, and oversized workbook parts are rejected before worksheet parsing. No workbook code or external data source is run.
+- **Private chat:** enable **Private chat (not saved)** before sending. This starts a separate conversation that is kept in the tab only and is never added to the app's chat database. Reloading, closing the tab, or leaving private mode discards it. The prompt still goes to the selected local Ollama model. This is not encryption, and ordinary saved chats are unchanged.
+
 ## Error reporting
 
 An error message includes an incident ID when the app records it. In **Diagnostics**, refresh recent incidents, see their suggested next steps, and optionally download or clear the report. At most 40 incidents are kept in memory per launcher session. Reports contain only time, operation, code, HTTP status, incident ID, and a preset suggestion. No prompts, filenames, workbook cells, keys, or stack traces are collected by this report. The app never sends it automatically.

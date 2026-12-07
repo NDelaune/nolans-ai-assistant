@@ -5,8 +5,8 @@ import re
 from collections import Counter, defaultdict
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, localcontext
-from pathlib import PurePath
-from zipfile import BadZipFile, ZipFile
+from pathlib import PurePath, PurePosixPath
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter, range_boundaries
@@ -29,8 +29,25 @@ def extension(data, filename):
                 entries = z.infolist()
                 if len(entries) > 1000 or sum(i.file_size for i in entries) > 32 * 1024 * 1024:
                     raise ValueError("The expanded workbook is too large.")
-                if any("vbaproject" in i.filename.lower() for i in entries):
-                    raise ValueError("Macro-enabled workbooks are not supported.")
+                names = set()
+                expanded = 1024 * 1024
+                for item in entries:
+                    name = item.filename.casefold()
+                    parts = PurePosixPath(name).parts
+                    if (not parts or name.startswith("/") or "\\" in name or ":" in name
+                            or any(piece in {".", ".."} for piece in name.rstrip("/").split("/"))
+                            or name in names):
+                        raise ValueError("This workbook contains invalid or repeated archive entries.")
+                    names.add(name)
+                    if item.flag_bits & 1 or item.compress_type not in {ZIP_STORED, ZIP_DEFLATED}:
+                        raise ValueError("Encrypted or unusually compressed workbooks are not supported.")
+                    if item.file_size > 8 * expanded:
+                        raise ValueError("The workbook contains a worksheet or other part too large to read.")
+                    if ("vbaproject" in name or name == "xl/connections.xml"
+                            or name.startswith(("xl/externallinks/", "xl/embeddings/", "xl/activex/", "xl/macrosheets/"))):
+                        raise ValueError("Workbooks with macros, external data links, or embedded objects are not supported.")
+                if not {"[content_types].xml", "xl/workbook.xml"}.issubset(names):
+                    raise ValueError("This archive is missing required Excel workbook files.")
         except BadZipFile as exc:
             raise ValueError("This is not a valid .xlsx file.") from exc
     return suffix

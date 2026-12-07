@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 let chats = [], active = null, reply = null, file = null, report = null, docs = [];
 let controller = null, preferred = "", installed = [], version = 0, docVersion = 0, ready = false;
+let privateMode = false, sessionRequest = null;
 let saves = Promise.resolve(), service = "checking", lastReply = null;
 function renderDashboard() {
   $("dash-models").textContent = service === "online" ? String(installed.length) : (service === "offline" ? "Offline" : "Checking");
@@ -28,8 +29,21 @@ function setOptions(select, values, empty, current) {
   for (const val of values) select.append(new Option(val, val));
   if (values.includes(current)) select.value = current;
 }
+async function localToken() {
+  if (!sessionRequest) {
+    sessionRequest = fetch("/api/session", {cache:"no-store", mode:"same-origin"}).then(async (res) => {
+      if (!res.ok) throw new Error("Could not open a local app session. Reload the page and try again.");
+      const data = await res.json();
+      if (typeof data.token !== "string" || data.token.length < 32) throw new Error("Invalid local app session.");
+      return data.token;
+    }).catch((error) => { sessionRequest = null; throw error; });
+  }
+  return sessionRequest;
+}
 async function api(url, options) {
-  const res = await fetch(url, options);
+  const headers = new Headers(options?.headers);
+  headers.set("X-Local-Request", await localToken());
+  const res = await fetch(url, {...options, headers, mode:"same-origin"});
   if (!res.ok) {
     let data;
     try { data = await res.json(); } catch { data = {}; }
@@ -41,6 +55,7 @@ async function api(url, options) {
   return res;
 }
 function save() {
+  if (privateMode) return;
   const payload = JSON.stringify({conversations: chats});
   saves = saves.catch(() => {}).then(() => api("/api/history", {
     method: "PUT", headers: {"Content-Type": "application/json"}, body: payload,
@@ -48,7 +63,8 @@ function save() {
 }
 function controls() {
   const busy = !!controller;
-  for (const id of ["new", "delete", "history", "refresh", "model"]) $(id).disabled = busy || !ready;
+  for (const id of ["new", "delete", "history", "refresh", "model", "private-mode"]) $(id).disabled = busy || !ready;
+  $("history").disabled ||= privateMode;
   $("send").disabled = busy || !ready || !$("model").value;
   $("stop").disabled = !busy;
   $("delete").disabled = busy || !ready || !active;
@@ -101,6 +117,17 @@ async function models() {
 }
 $("refresh").onclick = models;
 $("new").onclick = newChat;
+$("private-mode").onchange = () => {
+  const next = $("private-mode").checked;
+  const needsConfirmation = Boolean($("message").value.trim() || (privateMode && active?.messages.length));
+  if (needsConfirmation && !confirm("Switching modes starts a new chat and discards the current unsaved text. Continue?")) {
+    $("private-mode").checked = privateMode;
+    return;
+  }
+  privateMode = next;
+  newChat();
+  status("chat-status",privateMode ? "Private chat: this conversation will not be saved." : "Chat history is on.");
+};
 $("history").onchange = () => {
   active = chats.find((x) => x.id === $("history").value) || null;
   $("message").value = ""; modelChoices(); render();
@@ -110,7 +137,12 @@ $("model").onchange = () => {
   controls();
 };
 $("delete").onclick = () => {
-  if (!active || !confirm("Delete this conversation from local history?")) return;
+  if (!active) return;
+  if (privateMode) {
+    if (confirm("Clear this private conversation from the tab?")) newChat();
+    return;
+  }
+  if (!confirm("Delete this conversation from local history?")) return;
   chats = chats.filter((x) => x.id !== active.id); save(); newChat();
 };
 $("stop").onclick = () => controller?.abort();
@@ -175,19 +207,19 @@ $("chat-form").onsubmit = async (ev) => {
     if (!complete || !reply.content.trim()) throw new Error("No complete reply. Your draft was restored.");
     if (!active) {
       active = {id: crypto.randomUUID(), title: prompt.slice(0, 65), model, messages: []};
-      chats.unshift(active); chats = chats.slice(0, 20);
+      if (!privateMode) { chats.unshift(active); chats = chats.slice(0, 20); }
     }
     active.model = model;
     active.messages = [...active.messages, {role:"user", content:prompt}, reply].slice(-70);
     const budget = () => chats.reduce((n, c) => n + c.messages.reduce((sum, msg) => sum + msg.content.length, 0), 0);
-    while (budget() > 210000 && chats.length > 1) {
+    while (!privateMode && budget() > 210000 && chats.length > 1) {
       const at = chats.findLastIndex((x) => x !== active);
       chats.splice(at, 1);
     }
-    while (budget() > 210000 && active.messages.length > 2) active.messages.splice(0, 2);
+    while (!privateMode && budget() > 210000 && active.messages.length > 2) active.messages.splice(0, 2);
     save();
     lastReply = {seconds: ((performance.now() - startedAt) / 1000).toFixed(1), model};
-    status("chat-status", "Reply complete · " + model);
+    status("chat-status", "Reply complete · " + model + (privateMode ? " · Not saved" : ""));
   } catch (error) {
     if (!$("message").value) $("message").value = prompt;
     status("chat-status", error.name === "AbortError" ? "Stopped. You can edit and resend your draft." : error.message, true);

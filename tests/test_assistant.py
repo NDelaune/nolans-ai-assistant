@@ -14,6 +14,12 @@ from openpyxl import Workbook
 from assistant_app.server import create_app
 
 ORIGIN = "http://127.0.0.1:8765"
+def local_client(app):
+    client = TestClient(app, base_url=ORIGIN)
+    client.headers["X-Local-Request"] = client.get("/api/session").json()["token"]
+    return client
+
+
 CSV = b"ID,Category,Amount,Date\n1,Food,0.10,2026-12-01\n2,Food,0.20,2026-12-02\n2,Food,0.20,2026-12-02\n3,Office,12.34,2026-11-30\n4,Office,,bad\n"
 
 
@@ -40,7 +46,7 @@ class AppTests(unittest.TestCase):
         self.output = '{"message":{"content":"Blue"}}\n{"message":{"content":" fox"},"done":true}\n'
         self.broken = False
         self.app = create_app(self.tmp.name, transport=httpx.MockTransport(self.fake))
-        self.client = TestClient(self.app, base_url=ORIGIN)
+        self.client = local_client(self.app)
 
     def fake(self, req):
         self.calls.append(req)
@@ -67,6 +73,40 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/history", headers={"Host":"some-site.com"}).status_code, 400)
         with self.assertRaises(ValueError):
             create_app(self.tmp.name, ollama="https://ollama.com")
+
+    def test_api_requires_current_request_token(self):
+        naked = TestClient(self.app, base_url=ORIGIN)
+        self.assertEqual(naked.get("/api/health").status_code, 200)
+        self.assertEqual(naked.get("/api/history").status_code, 403)
+        self.assertEqual(naked.post("/api/chat", json=self.chat()).status_code, 403)
+        self.assertEqual(naked.delete("/api/diagnostics").status_code, 403)
+        foreign = {"Origin": "https://other.example"}
+        self.assertEqual(naked.get("/api/session", headers=foreign).status_code, 403)
+        self.assertEqual(naked.get("/api/session", headers={"Sec-Fetch-Site":"cross-site"}).status_code, 403)
+        self.assertEqual(self.client.get("/api/history", headers=foreign).status_code, 403)
+        session = naked.get("/api/session")
+        self.assertIn("no-store", session.headers["cache-control"])
+        self.assertEqual(session.headers["cross-origin-resource-policy"], "same-origin")
+        next_session = TestClient(create_app(self.tmp.name), base_url=ORIGIN)
+        self.assertEqual(next_session.get("/api/history", headers={"X-Local-Request":session.json()["token"]}).status_code, 403)
+        self.assertEqual(self.client.put("/api/history", content="{}", headers={"Content-Type":"text/plain"}).status_code, 415)
+        self.assertEqual(self.client.get("/api/history").status_code, 200)
+
+    def test_spreadsheet_intake_rejects_forbidden_parts(self):
+        source = fixture()
+        for extra in ("../not-in-workbook.txt", "xl/externalLinks/externalLink1.xml",
+                      "xl/embeddings/object1.bin", "xl/vbaProject.bin", "xl/connections.xml",
+                      "XL/WORKBOOK.XML"):
+            with self.subTest(extra=extra):
+                altered = io.BytesIO()
+                with ZipFile(io.BytesIO(source)) as original, ZipFile(altered,"w") as copy:
+                    for name in original.namelist():
+                        copy.writestr(name,original.read(name))
+                    copy.writestr(extra,b"synthetic fixture")
+                resp = self.post_file("inspect", altered.getvalue(), "fixture.xlsx")
+                self.assertEqual(resp.status_code,422)
+                self.assertIn("x-incident-id",resp.headers)
+        self.assertEqual(self.post_file("inspect", source, "fixture.xlsx").status_code,200)
 
     def test_only_local_models(self):
         self.assertEqual(self.client.get("/api/models").json(), {"models":["custom:local","qwen3.8:27b"],"preferred":"qwen3.8:27b"})
@@ -99,7 +139,7 @@ class AppTests(unittest.TestCase):
     def test_history_survives_new_app_and_deletes(self):
         history = {"conversations":[{"id":"test-id-001","title":"Sample","model":"custom:local","messages":self.chat()["messages"]}]}
         self.assertEqual(self.client.put("/api/history",json=history).status_code,200)
-        client = TestClient(create_app(self.tmp.name),base_url=ORIGIN)
+        client = local_client(create_app(self.tmp.name))
         self.assertEqual(client.get("/api/history").json(),history)
         self.assertEqual(client.put("/api/history",json={"conversations":[]}).status_code,200)
         self.assertEqual(self.client.get("/api/history").json(),{"conversations":[]})
@@ -187,7 +227,7 @@ class AppTests(unittest.TestCase):
 class LiveOllama(unittest.TestCase):
     def test_installed_model_produces_real_stream(self):
         with tempfile.TemporaryDirectory() as path:
-            client = TestClient(create_app(path),base_url=ORIGIN)
+            client = local_client(create_app(path))
             model = os.environ["NOLAN_LIVE_MODEL"]
             self.assertIn(model,client.get("/api/models").json()["models"])
             r = client.post("/api/chat", json={"model":model,"messages":[{"role":"user","content":"Reply with exactly: LOCAL_OK"}]})

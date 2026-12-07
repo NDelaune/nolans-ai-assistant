@@ -30,6 +30,7 @@ To run it from a terminal instead, type `powershell` in File Explorer's address 
 1. In **Conversation**, pick an installed **Local model**. The **Active model** card on the dashboard shows which one is selected.
 2. Type a short message such as `Explain in one sentence what a spreadsheet subtotal is.` Select **Send**. You should see the reply appear as Ollama produces it.
 3. Use **Stop** to cancel a reply and recover the draft. Use **New chat** to start fresh, **History** to reopen a saved conversation, or **Delete chat** to remove one from the local history. Ollama must be running for chat, but Excel and CSV calculations do not need a model.
+4. For a conversation you do not want in **History**, enable **Private chat (not saved)** before sending. It starts a separate chat; closing or reloading the tab discards it.
 
 ## 4. Analyze the sample Excel workbook
 
@@ -58,7 +59,7 @@ The command creates `sample-expenses.xlsx` in that folder. If the file already e
 5. To get a plain-language explanation, go back to **Conversation**, check **Include the spreadsheet result in this message**, and ask: `Which category was highest, and what was the verified total?` The checkbox attaches the calculated summary to that message. Check the answer against the displayed report; the model should explain the numbers, not recalculate them.
 6. To save a separate report, select **Review and download report**, then confirm. Your browser downloads a JSON report; it does not replace the Excel file.
 
-For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The selected header row needs unique, nonblank column names. For precise totals, use numeric amounts or decimal-point values without currency symbols. Start with **Keep and flag** if you are not sure which rows should count as duplicates. Excel formulas are not recalculated; cached values may be stale and missing values are reported.
+For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The selected header row needs unique, nonblank column names. For precise totals, use numeric amounts or decimal-point values without currency symbols. Start with **Keep and flag** if you are not sure which rows should count as duplicates. Excel formulas are not recalculated; cached values may be stale and missing values are reported. The app rejects workbooks with macros, external workbook links, or embedded objects. If you trust the source, copy only the required values into a clean workbook or export those values to CSV.
 
 ## 5. Troubleshoot or shut down
 
@@ -68,6 +69,7 @@ For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The sel
 | `py` not recognized | Install Python with the Windows launcher. Open a new terminal and check `py -3 --version`. |
 | Browser cannot connect | Check that the launcher window is still open. If it says the port is busy, check whether the assistant is already running at [localhost:8765](http://127.0.0.1:8765/). |
 | **Preview worksheet** reports a header or range problem | Confirm the worksheet and header row. For a smaller selection, use a range like `A1:F200`. Supported inputs are `.xlsx` and UTF-8 CSV. |
+| **Local session not recognized** | Reload the assistant tab. A restart creates a new request token for the current launcher session. |
 | An error has an incident ID | Scroll to **Diagnostics** and look for the matching ID and next step. You can **Download error report** if needed. It does not include prompts, filenames, or workbook cells and is not sent automatically. |
 
 To shut down the assistant, press **Ctrl+C** in the terminal that launched it. Your saved chats stay on your PC. An open report and the in-memory diagnostic list do not carry over to a new launcher session.
