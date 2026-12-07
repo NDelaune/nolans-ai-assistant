@@ -2,6 +2,10 @@
 __pycache__/
 *.py[cod]
 *.sqlite3*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
 .env
 .env.*
 *.xlsx

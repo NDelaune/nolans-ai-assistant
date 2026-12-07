@@ -9,6 +9,8 @@ from collections import OrderedDict
 from pathlib import Path, PurePath
 from threading import Lock
 
+from .sql_analyzer import SUFFIXES as SQLITE_SUFFIXES
+
 
 class ScanBlocked(Exception):
     """Defender did not return a clean verdict."""
@@ -27,6 +29,9 @@ def checked_suffix(data, name, allowed):
     if suffix == ".xlsx":
         if not data.startswith(b"PK\x03\x04"):
             raise ValueError("This is not a valid .xlsx file.")
+    elif suffix in SQLITE_SUFFIXES:
+        if not data.startswith(b"SQLite format 3\0"):
+            raise ValueError("This is not a valid SQLite snapshot.")
     elif data.startswith((b"PK\x03\x04", b"\x7fELF", b"%PDF", b"\xd0\xcf\x11\xe0")) or b"\0" in data:
         raise ValueError("This file is not plain text. The assistant will not open it.")
     return suffix
@@ -67,7 +72,7 @@ class DefenderScanner:
         self.recent = OrderedDict()
 
     def __call__(self, data, suffix):
-        if suffix not in {".xlsx", ".csv", ".txt", ".md"}:
+        if suffix not in {".xlsx", ".csv", ".txt", ".md"} | SQLITE_SUFFIXES:
             raise ScanBlocked("Unsupported attachment type.")
         digest = hashlib.sha256(data).digest()
         key = (digest, suffix)

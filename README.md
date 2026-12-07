@@ -1,8 +1,8 @@
 # Nolan's AI Assistant
 
-A Windows-first browser workspace for chatting with your installed Ollama models and checking Excel or CSV data. Chat, files, and calculations stay on your PC. Developed separately from Perseverance.
+A Windows-first local workspace for Ollama chat, Excel/CSV reports, and read-only SQLite analysis. Use your installed models to chat and draft SQL; the app calculates spreadsheet totals and query results without the model. Developed separately from Perseverance.
 
-**New here?** Follow the [first-run Windows tutorial](TUTORIAL.md) for installation, your first chat, and a sample Excel report.
+**New here?** Follow the [first-run Windows tutorial](TUTORIAL.md) for setup, your first chat, and hands-on Excel and SQLite examples.
 
 ## Start on Windows
 
@@ -11,7 +11,7 @@ A Windows-first browser workspace for chatting with your installed Ollama models
 
        .\start.cmd
 
-3. The first run installs dependencies into a project-local virtual environment. The app opens [http://127.0.0.1:8765](http://127.0.0.1:8765). Leave the command window open while using it; press Ctrl+C there to stop it.
+3. The launcher installs dependencies into a project-local virtual environment on first run and refreshes them when requirements change. The app opens [http://127.0.0.1:8765](http://127.0.0.1:8765). Leave the command window open while using it; press Ctrl+C there to stop it.
 
 The app prefers `qwen3.8:27b` if installed. Otherwise choose any listed local model. Register custom models in Ollama first using the [Ollama import guide](https://docs.ollama.com/import), then select **Refresh models**. The app does not download a model or switch to a cloud model.
 
@@ -23,6 +23,10 @@ The app prefers `qwen3.8:27b` if installed. Otherwise choose any listed local mo
 - **Excel and CSV:** select a file, worksheet, header row, and optionally a range. Preview the columns, then choose an amount, category, date filter, and duplicate policy. The app calculates Decimal totals, flags blanks and duplicates, and reports the source cell range. To compare two periods, run the same report with each date filter. The source file is never edited. Formula results are not recalculated; cached results can be stale and unavailable results are counted, not silently replaced with zero.
 - **File context in chat:** opt into including a completed spreadsheet report, or matching snippets from explicitly selected text or Markdown files. Files are not automatically indexed or pushed to the model. Context keywords are matched locally; model-generated answers can still be wrong. Check the displayed cell references and line numbers.
 - **Export:** review a completed report and confirm downloading a separate JSON file. There is no server-side write to the workbook or export folder.
+
+## SQLite analyzer
+
+Choose a standalone `.sqlite`, `.sqlite3`, or `.db` reporting snapshot, up to 6 MiB and 32 ordinary tables. Write a read-only `SELECT` or describe the columns, filters, grouping, labels, and sort order you want. Optional Ollama drafting receives your request and selected table and column definitions, not database rows. A draft can be wrong: review or edit it, then run it yourself. SQL previews are limited to 100 rows and 48 columns and are not saved. No live PostgreSQL, MySQL, or SQL Server support. See the [SQLite tutorial](TUTORIAL.md#query-a-sqlite-backup).
 
 ## Saved Memory and autosave
 
@@ -39,17 +43,17 @@ The app prefers `qwen3.8:27b` if installed. Otherwise choose any listed local mo
 
 ## Attachment safety on Windows
 
-Workbook and reference-file uploads are limited to supported document types. On Windows, the app asks [Microsoft Defender Antivirus](https://learn.microsoft.com/en-us/defender-endpoint/command-line-arguments-microsoft-defender-antivirus) to scan a temporary copy before parsing or adding it to chat context. If Defender does not confirm a clean scan, the app stops and reports the incident; it never runs attachments or attempts to repair the original. The app does not alter your Windows Security settings. Defender's cloud protection or sample submission follows your Windows configuration.
+Workbook, SQLite snapshot, and reference-file uploads are limited to supported file types. On Windows, the app asks [Microsoft Defender Antivirus](https://learn.microsoft.com/en-us/defender-endpoint/command-line-arguments-microsoft-defender-antivirus) to scan a temporary copy before parsing or adding it to chat context. If Defender does not confirm a clean scan, the app stops and reports the incident; it never runs attachments or attempts to repair the original. The app does not alter your Windows Security settings. Defender's cloud protection or sample submission follows your Windows configuration.
 
 File analysis requires Microsoft Defender on Windows. If Defender is unavailable or busy, chat still works; attachment intake stops rather than silently skipping the check. A clean scan is not a guarantee. This feature does not watch the PC, check downloaded installers, stop running software, or replace antivirus and [Windows app reputation controls](https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app).
 
 ## Error reporting
 
-An error message includes an incident ID when the app records it. In **Diagnostics**, refresh recent incidents, see their suggested next steps, and optionally download or clear the report. At most 40 incidents are kept in memory per launcher session. Reports contain only time, operation, code, HTTP status, incident ID, and a preset suggestion. No prompts, filenames, workbook cells, keys, or stack traces are collected by this report. The app never sends it automatically.
+An error message includes an incident ID when the app records it. In **Diagnostics**, refresh recent incidents, see their suggested next steps, and optionally download or clear the report. At most 40 incidents are kept in memory per launcher session. Reports contain only time, operation, code, HTTP status, incident ID, and a preset suggestion. No prompts, filenames, spreadsheet or database rows, SQL text, keys, or stack traces are collected by this report. The app never sends it automatically.
 
 ## Limits and data
 
-The workbook limit is 6 MiB and the selected area must fit within the first 64 columns and 10,000 rows. This version supports .xlsx and UTF-8 CSV, not .xls or macro-enabled files. Numeric text should use a decimal point without currency symbols or grouping separators. Blank or unrecognized amounts are flagged and excluded. A group summary contains up to 100 groups. Chat stores the last 20 conversations subject to a local size limit. Reference files and uploaded workbooks themselves are not retained. Conversation text can still contain data the user includes or the model quotes.
+The workbook limit is 6 MiB and the selected area must fit within the first 64 columns and 10,000 rows. This version supports .xlsx and UTF-8 CSV, not .xls or macro-enabled files. Numeric text should use a decimal point without currency symbols or grouping separators. Blank or unrecognized amounts are flagged and excluded. A group summary contains up to 100 groups. Chat stores the last 20 conversations subject to a local size limit. Reference files, workbook files, and SQLite snapshots are not kept as project data. SQL requests, queries, and results are not added to chat, saved memory, or autosave. The SQL workspace does not persist across reloads. Conversation text can still contain data the user includes or the model quotes.
 
 History is under `%LOCALAPPDATA%\NolansAIAssistant\history.sqlite3` on Windows; use **Delete Chat** to remove a conversation from displayed history. The UI and Ollama endpoints are local only. If another tab saves first, this tab cannot overwrite its history. Download any unsaved work before reloading the saved history. Chat history is not a shared account service. Model weights, workbooks, databases, and credentials do not belong in this repo.
 
@@ -74,9 +78,9 @@ The automated browser check uses synthetic data and a fake Ollama response; it d
     python -m playwright install chromium
     python -m tests.browser_ci
 
-For a real Ollama test, set `$env:NOLAN_LIVE_MODEL = "qwen3.8:27b"` in PowerShell before running the suite. For the optional Windows Edge browser smoke:
+For opt-in live tests, set `$env:NOLAN_LIVE_MODEL = "qwen3.8:27b"` for chat and `$env:NOLAN_LIVE_SQL_MODEL = "qwen3.8:27b"` for SQL drafting before running the suite. For the optional Windows Edge browser smoke:
 
     .\.venv\Scripts\python.exe -m pip install playwright==1.65.3
     .\.venv\Scripts\python.exe -m tests.browser_smoke
 
-The browser smoke uses a generated workbook, a temporary history database, and the actual launcher. It expects the local Qwen 27B model. No real spreadsheet is required. See [ROADMAP.md](ROADMAP.md) for the original build plan and ideas beyond this release.
+The Edge smoke uses synthetic Excel and SQLite fixtures, temporary data, the real launcher and Defender, and the local Qwen 27B model. No private files are needed. See the [roadmap](ROADMAP.md) for future work.

@@ -4,7 +4,7 @@
 <title>Nolan's AI Assistant</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script></head>
 <body><header class="mast"><div><p class="eyebrow">LOCAL WORKSPACE</p><h1>Nolan's AI Assistant</h1></div><span class="badge" id="connection" role="status">Checking Ollama</span></header>
 <section class="overview" aria-labelledby="overview-title">
-<div><p class="eyebrow">WORKSPACE OVERVIEW</p><h2 id="overview-title">Dashboard</h2></div>
+<div><p class="eyebrow">WORKSPACE OVERVIEW</p><h2 id="overview-title">Dashboard</h2><a href="#sql-work">Open SQLite analyzer</a></div>
 <div class="metric-grid">
 <a class="metric" href="#chat-work"><span>Ollama models</span><strong id="dash-models">Checking</strong><small id="dash-model-note">Looking for the local service</small></a>
 <a class="metric" href="#chat-work"><span>Active model</span><strong id="dash-model">None selected</strong><small id="dash-response">No completed reply in this tab</small></a>
@@ -36,7 +36,21 @@
 <div id="results" aria-live="polite" class="results"></div><div class="actions"><button type="button" id="export" disabled>Review and download report</button><button type="button" id="forget-report">Clear saved report</button></div>
 </section><section class="panel"><p class="eyebrow">03 / SOURCES</p><h2>Reference files</h2>
 <p>Choose up to 10 small .txt or .md files. The local app checks them with Defender first. Matching lines go to Ollama only if you opt in for a message.</p>
-<label>Text or Markdown <input type="file" id="docs" accept=".txt,.md" multiple></label><p id="doc-status" class="status" role="status"></p></section></div>
+<label>Text or Markdown <input type="file" id="docs" accept=".txt,.md" multiple></label><p id="doc-status" class="status" role="status"></p></section><section class="panel" id="sql-work" aria-labelledby="sql-title">
+<div class="head"><div><p class="eyebrow">SQL WORKSPACE</p><h2 id="sql-title">SQLite analyzer</h2></div><span class="badge">Read only</span></div>
+<p>Choose a standalone SQLite backup (up to 6 MiB). The app checks it with Microsoft Defender. Queries cannot edit the database or connect to a live server.</p>
+<label>SQLite backup <input id="sql-file" type="file" accept=".db,.sqlite,.sqlite3"></label>
+<div class="actions"><button type="button" id="sql-clear">Clear SQL workspace</button></div>
+<div id="sql-source" hidden>
+<h3>Tables and columns</h3><div class="scroll" id="sql-schema"></div>
+<p>Select up to eight tables for AI drafting. Only their column names and types and your request go to the selected local model, not the rows. Leave sensitive values out of the request.</p>
+<form id="sql-draft-form"><label>How should the result be organized?<textarea id="sql-request" rows="2" maxlength="1400" placeholder="Show each region, its order count, and total sales. Sort by total descending."></textarea></label>
+<button type="submit" id="sql-draft">Draft SQL with local model</button></form>
+<form id="sql-run-form"><label>Review or write SQL <textarea id="sql-code" rows="5" maxlength="4000" spellcheck="false" placeholder="SELECT …"></textarea></label>
+<button type="submit" class="primary" id="sql-run">Run read-only query</button></form>
+</div>
+<p id="sql-status" class="status" role="status"></p><div id="sql-results" class="scroll"></div>
+</section></div>
 </main>
 <section id="memory-panel" class="overview diagnostics" aria-labelledby="memory-title">
 <div class="panel"><div class="head"><div><p class="eyebrow">SAVED KNOWLEDGE</p><h2 id="memory-title">Saved Memory</h2></div><span class="badge">Local notes only</span></div>

@@ -1,6 +1,6 @@
-# First run: chat and analyze an Excel file
+# First run: chat, Excel, and SQLite
 
-This Windows walkthrough ends with a live Ollama reply and a workbook report you can check against a known total. The sample uses made-up expenses, so you do not need to use a personal spreadsheet.
+This Windows walkthrough ends with a live Ollama reply and a workbook report you can check against a known total. It also includes an optional SQLite exercise. Both examples use made-up data.
 
 ## 1. Install the prerequisites
 
@@ -29,7 +29,7 @@ To run it from a terminal instead, type `powershell` in File Explorer's address 
 
 1. In **Conversation**, pick an installed **Local model**. The **Active model** card on the dashboard shows which one is selected.
 2. Type a short message such as `Explain in one sentence what a spreadsheet subtotal is.` Select **Send**. You should see the reply appear as Ollama produces it.
-3. Use **Stop** to cancel a reply and recover the draft. Use **New chat** to start fresh, **History** to reopen a saved conversation, or **Delete chat** to remove one from the local history. Ollama must be running for chat, but Excel and CSV calculations do not need a model.
+3. Use **Stop** to cancel a reply and recover the draft. Use **New chat** to start fresh, **History** to reopen a saved conversation, or **Delete chat** to remove one from the local history. Ollama must be running for chat, but Excel/CSV calculations and manually written SQLite queries do not need a model.
 4. For a conversation you do not want in **History**, enable **Private chat (not saved)** before sending. It starts a separate chat; closing or reloading the tab discards it.
 
 ## 4. Analyze the sample Excel workbook
@@ -68,7 +68,25 @@ For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The sel
 3. Type an unfinished chat message or note without submitting, then refresh the browser. The draft and latest completed spreadsheet report should come back at the same local address. To remove the saved report, use **Clear saved report**.
 4. To keep a conversation out of local history and autosave, enable **Private chat (not saved)** first. Private Chat does not look up saved notes. Don't use saved memory as a password vault.
 
-## 6. Troubleshoot or shut down
+## Query a SQLite backup
+
+1. Open **SQLite analyzer** from the dashboard. Select a standalone `.sqlite`, `.sqlite3`, or `.db` reporting copy, up to 6 MiB. Use your database's [SQLite backup tools](https://www.sqlite.org/backup.html) to make a consistent snapshot in DELETE journal mode. Do not copy a live write-ahead-log database file by itself.
+2. Expand the tables to see their columns. Write a query yourself, or select up to eight tables and describe the columns, labels, filters, groups, and order you want. For example: “Show each region and total sales in cents, highest total first.”
+3. Select **Draft SQL with local model** if you want help. Only your request and the selected schema go to local Ollama; no rows are sent. Nothing runs automatically. Check the SQL and edit it if needed before selecting **Run read-only query**.
+4. The preview shows up to 100 rows and 48 columns. Long cell values may be shortened, and expensive queries are stopped. **Clear SQL workspace** removes the selected backup, request, query, and results from the tab. It does not edit the backup. Queries and results are not autosaved or added to chat history.
+
+Try it with fictional sales: run `.\.venv\Scripts\python.exe examples/make_sample_sqlite.py` from the project folder, then open the generated `sample-sales.sqlite3`. This example should return West (5,000 cents), then East (4,000 cents):
+
+```sql
+SELECT region, SUM(amount_cents) AS total_cents
+FROM sales
+GROUP BY region
+ORDER BY total_cents DESC, region;
+```
+
+This version supports standalone SQLite files only, not live PostgreSQL, MySQL, or SQL Server databases.
+
+## Troubleshoot or shut down
 
 | What you see | What to try |
 | --- | --- |
@@ -77,9 +95,11 @@ For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The sel
 | Browser cannot connect | Check that the launcher window is still open. If it says the port is busy, check whether the assistant is already running at [localhost:8765](http://127.0.0.1:8765/). |
 | **Preview worksheet** reports a header or range problem | Confirm the worksheet and header row. For a smaller selection, use a range like `A1:F200`. Supported inputs are `.xlsx` and UTF-8 CSV. |
 | File check blocked or Defender unavailable | Do not bypass the warning or turn off antivirus. Check **Windows Security** and **Diagnostics**. If the file came from an unfamiliar sender, ask for a clean copy from a trusted source. |
+| **No ordinary SQLite tables** | Choose a reporting snapshot with regular tables. Views and virtual tables are not supported. |
+| SQL draft doesn't match the request | Name the exact output columns, grouping, filters, and sort order. Edit the SQL after reviewing it, or run a manually written query. |
 | **History changed in another tab** | Download your unsaved conversation first if you want to keep it, then reload saved history. The older tab cannot overwrite newer work. |
 | **Local session not recognized** | Reload the assistant tab. A restart creates a new request token for the current launcher session. |
-| An error has an incident ID | Scroll to **Diagnostics** and look for the matching ID and next step. You can **Download error report** if needed. It does not include prompts, filenames, or workbook cells and is not sent automatically. |
+| An error has an incident ID | Scroll to **Diagnostics** and look for the matching ID and next step. You can **Download error report** if needed. It does not include prompts, filenames, SQL text, or workbook or database rows. It is not sent automatically. |
 
 To shut down the assistant, press **Ctrl+C** in the terminal that launched it. Your saved chats and notes stay on your PC. The normal draft and latest completed report return in the same browser at the same address. Private Chat and the in-memory diagnostic list do not carry over.
 

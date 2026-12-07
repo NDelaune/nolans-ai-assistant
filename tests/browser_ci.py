@@ -6,22 +6,30 @@ import socket
 import tempfile
 import threading
 import time
+from pathlib import Path
 
 import httpx
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from assistant_app.server import create_app
+from examples.make_sample_sqlite import create as create_sales
 
 
 def main():
-    requests = queue.Queue()
+    requests, drafts = queue.Queue(), queue.Queue()
+    executed = []
 
     def fake_ollama(request):
         if request.method == "GET" and request.url.path == "/api/tags":
             return httpx.Response(200, json={"models": [{"name": "fixture:local"}]})
         assert request.method == "POST" and request.url.path == "/api/chat"
-        requests.put(json.loads(request.content))
+        payload = json.loads(request.content)
+        if not payload["stream"]:
+            drafts.put(payload)
+            sql = "SELECT region, SUM(amount_cents) AS total_cents FROM sales GROUP BY region ORDER BY total_cents DESC"
+            return httpx.Response(200, json={"message": {"content": json.dumps({"sql": sql})}})
+        requests.put(payload)
         return httpx.Response(200, text='{"message":{"content":"BROWSER_OK [M1]"},"done":false}\n{"done":true}\n')
 
     with tempfile.TemporaryDirectory() as temp, socket.socket() as listener:
@@ -123,9 +131,27 @@ def main():
                 citations.locator("summary").click()
                 expect(citations).to_contain_text("forgotten", ignore_case=True)
                 assert "Ledger verification note" not in citations.inner_text()
+                sql_fixture = Path(temp, "ci-sales.sqlite3")
+                create_sales(sql_fixture)
+                page.locator("#sql-file").set_input_files(str(sql_fixture))
+                expect(page.locator("#sql-status")).to_contain_text("Backup ready")
+                page.on("request", lambda req: executed.append(req) if "/api/sql/query" in req.url else None)
+                page.locator("#sql-request").fill("Show region, then total cents, largest total first")
+                page.locator("#sql-draft").click()
+                expect(page.locator("#sql-status")).to_contain_text("Draft ready")
+                expect(page.locator("#sql-results tr")).to_have_count(0)
+                assert not executed
+                draft = drafts.get(timeout=5)
+                context_data = json.loads(draft["messages"][-1]["content"])
+                assert context_data["schema"][0]["name"] == "sales"
+                assert "2500" not in draft["messages"][-1]["content"]
+                page.locator("#sql-run").click()
+                expect(page.locator("#sql-results tbody tr").nth(0)).to_have_text("West5000")
+                expect(page.locator("#sql-results tbody tr").nth(1)).to_have_text("East4000")
+                assert len(executed) == 1
                 assert not errors, errors
                 browser.close()
-                print("Browser checks passed: filtered report handoff, history reload, stale-tab rejection, and note references.")
+                print("Browser checks passed: filtered report handoff, history reload, stale-tab rejection, note references, and SQLite draft review.")
         finally:
             server.should_exit = True
             thread.join(timeout=10)

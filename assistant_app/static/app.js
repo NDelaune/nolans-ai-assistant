@@ -584,6 +584,127 @@ $("memory-form").onsubmit = async (ev) => {
   finally { $("memory-save").disabled = false; }
 };
 
+
+let sqlFile = null, sqlTables = [], sqlVersion = 0, sqlWorking = false;
+function setSqlBusy(busy) {
+  sqlWorking = busy;
+  for (const id of ["sql-draft", "sql-run", "sql-request", "sql-code"]) $(id).disabled = busy;
+}
+function resetSql() {
+  ++sqlVersion;
+  sqlFile = null;
+  sqlTables = [];
+  $("sql-source").hidden = true;
+  $("sql-schema").replaceChildren();
+  $("sql-results").replaceChildren();
+  for (const id of ["sql-request","sql-code"]) $(id).value = "";
+  setSqlBusy(false);
+  status("sql-status", "");
+}
+async function sqlFileRequest(operation, chosen, headers) {
+  const suffix = chosen.name.slice(chosen.name.lastIndexOf(".")).toLowerCase();
+  return (await api("/api/sql/" + operation + "?" + new URLSearchParams({suffix}), {
+    method:"POST", headers, body:chosen,
+  })).json();
+}
+$("sql-clear").onclick = () => {
+  if (sqlFile && !confirm("Clear the selected backup, request, query, and results from this tab? The file will not change.")) return;
+  $("sql-file").value = "";
+  resetSql();
+};
+$("sql-file").onchange = async () => {
+  const chosen = $("sql-file").files[0];
+  resetSql();
+  if (!chosen) return;
+  sqlFile = chosen;
+  const epoch = sqlVersion;
+  status("sql-status", "Checking the backup with Microsoft Defender.");
+  try {
+    if (chosen.size > 6 * 1024 * 1024) throw new Error("Select a backup no larger than 6 MiB.");
+    const state = await sqlFileRequest("schema", chosen);
+    if (epoch !== sqlVersion) return;
+    sqlTables = state.tables;
+    if (!sqlTables.length) throw new Error("No ordinary SQLite tables are available in this backup.");
+    sqlTables.forEach((table, index) => {
+      const group = elt("details","",$("sql-schema"));
+      elt("summary",table.name,group);
+      const row = elt("label","",group);
+      row.className = "check";
+      const toggle = elt("input","",row);
+      toggle.type = "checkbox";
+      toggle.checked = sqlTables.length <= 8 || index === 0;
+      toggle.dataset.table = index;
+      row.append(" Include this table in the local AI draft");
+      const start = elt("button","Use this table in a query",group);
+      start.type = "button";
+      start.onclick = () => {
+        if (sqlWorking) return;
+        if ($("sql-code").value.trim() && !confirm("Replace the SQL currently in the editor?")) return;
+        $("sql-code").value = 'SELECT * FROM "' + table.name.replaceAll('"', '""') + '" LIMIT 100;';
+        $("sql-code").focus();
+      };
+      renderTable(group,["Column","Type"],table.columns.map(c => [c.name,c.type || "(unspecified)"]));
+      if (table.more_columns) elt("p","More columns exist. Select only the columns you need.",group);
+    });
+    $("sql-source").hidden = false;
+    status("sql-status","Backup ready. Draft or write a query; nothing runs until you choose Run.");
+  } catch (error) {
+    if (epoch === sqlVersion) status("sql-status",error.message,true);
+  }
+};
+$("sql-draft-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (!sqlFile || sqlWorking) return;
+  const request = $("sql-request").value.trim();
+  const model = $("model").value || preferred || installed[0];
+  const tables = [...$("sql-schema").querySelectorAll("input[data-table]:checked")]
+    .map((input) => { const {name,columns} = sqlTables[Number(input.dataset.table)]; return {name,columns}; });
+  if (!request || !model || !tables.length || tables.length > 8) {
+    status("sql-status", "Enter a request, select one to eight tables, and make sure a local model is available.",true);
+    return;
+  }
+  if ($("sql-code").value.trim() && !confirm("Replace the SQL currently in the editor with a new draft?")) return;
+  const epoch = sqlVersion;
+  setSqlBusy(true);
+  status("sql-status","Drafting SQL with " + model + ". No query is running.");
+  try {
+    const data = await (await api("/api/sql/draft",{
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({request,model,tables}),
+    })).json();
+    if (epoch !== sqlVersion) return;
+    $("sql-code").value = data.sql;
+    $("sql-results").replaceChildren();
+    status("sql-status","Draft ready. Check the columns, filters, grouping, and order before running it.");
+  } catch (error) {
+    if (epoch === sqlVersion) status("sql-status",error.message,true);
+  } finally {
+    if (epoch === sqlVersion) setSqlBusy(false);
+  }
+};
+$("sql-run-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const sql = $("sql-code").value.trim();
+  if (!sqlFile || sqlWorking) return;
+  if (!sql) { status("sql-status","Enter or draft a SQL query first.",true); return; }
+  const epoch = sqlVersion;
+  setSqlBusy(true);
+  $("sql-results").replaceChildren();
+  status("sql-status","Running read-only SQL.");
+  try {
+    const encoded = btoa(String.fromCharCode(...new TextEncoder().encode(sql)));
+    const result = await sqlFileRequest("query", sqlFile, {"X-SQL-Query": encoded});
+    if (epoch !== sqlVersion) return;
+    renderTable($("sql-results"),result.columns,result.rows.map(row => row.map(value => value ?? "(NULL)")));
+    status("sql-status",result.rows.length + " row(s) shown." +
+      (result.limited ? " Preview capped; refine the query for a smaller result." : "") +
+      (result.cells_shortened ? " Some long values were shortened." : "") + " The database was not changed.");
+  } catch (error) {
+    if (epoch === sqlVersion) status("sql-status",error.message,true);
+  } finally {
+    if (epoch === sqlVersion) setSqlBusy(false);
+  }
+};
+
 let diagnosticSnapshot = null;
 let diagnosticRequest = 0;
 async function refreshErrors() {

@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 from playwright.sync_api import expect, sync_playwright
 
+from examples.make_sample_sqlite import create as make_sqlite
 from .test_assistant import fixture
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -146,6 +147,27 @@ def main():
                 expect(page.locator("#message")).not_to_have_value("private draft must not return")
                 expect(page.locator("#dash-chats")).to_have_text("0")
                 expect(page.locator(".message.assistant")).to_have_count(0)
+                sql_fixture = Path(temp, "browser-sales.sqlite3")
+                make_sqlite(sql_fixture)
+                sql_original = sql_fixture.read_bytes()
+                page.locator("#sql-file").set_input_files(str(sql_fixture))
+                expect(page.locator("#sql-status")).to_contain_text("Backup ready", timeout=20000)
+                page.locator("#sql-request").fill(
+                    "Use sales. List region first and the sum of amount_cents second as total_cents. "
+                    "Group by region and sort by total_cents descending. Include all months."
+                )
+                page.locator("#sql-draft").click()
+                expect(page.locator("#sql-status")).to_contain_text("Draft ready",timeout=80000)
+                expect(page.locator("#sql-results tr")).to_have_count(0)
+                page.locator("#sql-run").click()
+                expect(page.locator("#sql-status")).to_contain_text("2 row(s) shown.",timeout=20000)
+                expect(page.locator("#sql-results tbody tr").nth(0)).to_have_text("West5000")
+                expect(page.locator("#sql-results tbody tr").nth(1)).to_have_text("East4000")
+                assert sql_fixture.read_bytes() == sql_original
+                page.once("dialog",lambda d:d.accept())
+                page.locator("#sql-clear").click()
+                expect(page.locator("#sql-results tr")).to_have_count(0)
+
                 expect(page.locator("#diagnostics-status")).to_contain_text("No errors recorded")
                 page.locator("#file").set_input_files({"name":"private-demo.xlsx","mimeType":"application/octet-stream","buffer":b"not an xlsx"})
                 expect(page.locator("#file-status")).to_contain_text("Incident:")
@@ -162,7 +184,7 @@ def main():
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 assert not errors, errors
                 browser.close()
-                print("Windows Edge smoke passed: launcher, live Qwen chat and history, stop, Excel, confirmed export, mobile layout.")
+                print("Windows Edge smoke passed: launcher, live Qwen chat and history, stop, Excel, SQLite drafting and query execution, confirmed export, mobile layout.")
         finally:
             subprocess.run(["taskkill","/PID",str(proc.pid),"/T","/F"],capture_output=True,check=False)
             proc.wait(timeout=10)

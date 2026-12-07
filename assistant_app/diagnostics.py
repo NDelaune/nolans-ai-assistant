@@ -5,6 +5,7 @@ from threading import Lock
 from uuid import uuid4
 
 ACTIONS = {
+    "sql": "Check the SQLite snapshot, query, and local model if used.",
     "models": "Open Ollama, then refresh the model list.",
     "chat": "Confirm the local model is available, then try again.",
     "spreadsheet": "Check the file format, sheet, header row, and range, then try again.",
