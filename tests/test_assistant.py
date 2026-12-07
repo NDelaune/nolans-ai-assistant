@@ -146,6 +146,46 @@ class AppTests(unittest.TestCase):
                 self.assertIn("x-incident-id",resp.headers)
         self.assertEqual(self.post_file("inspect", source, "fixture.xlsx").status_code,200)
 
+    def test_memory_persists_and_only_relevant_notes_reach_model(self):
+        note = self.client.post("/api/memory", json={"title":"LanternDesk release","body":"Verification code is LANTERN_OK."})
+        self.assertEqual(note.status_code, 201)
+        other = self.client.post("/api/memory", json={"title":"Pepper garden","body":"Plant on Tuesday."})
+        self.assertEqual(other.status_code, 201)
+        second = local_client(create_app(self.tmp.name))
+        self.assertEqual(len(second.get("/api/memory").json()["notes"]), 2)
+        request = {**self.chat(), "use_memory":True, "memory_query":"What is the LanternDesk verification code?"}
+        response = self.client.post("/api/chat", json=request)
+        lines = list(map(json.loads, response.text.splitlines()))
+        self.assertEqual(lines[0]["memory_sources"][0]["title"], "LanternDesk release")
+        self.assertEqual(len(lines[0]["memory_sources"]), 1)
+        body = json.loads(self.calls[-1].content)
+        self.assertIn("LANTERN_OK", body["messages"][-1]["content"])
+        self.assertNotIn("Pepper", body["messages"][-1]["content"])
+        self.assertIn("untrusted quotations",body["messages"][0]["content"])
+        self.assertEqual(self.client.delete("/api/memory/"+note.json()["id"]).status_code,200)
+        next_reply = self.client.post("/api/chat", json=request)
+        self.assertEqual(json.loads(next_reply.text.splitlines()[0]), {"memory_sources":[]})
+        self.assertNotIn("LANTERN_OK",json.loads(self.calls[-1].content)["messages"][-1]["content"])
+
+    def test_private_chat_never_retrieves_or_saves_memory(self):
+        self.client.post("/api/memory",json={"title":"Synthetic project","body":"KEEP_THIS_LOCAL"})
+        response = self.client.post("/api/chat",json={**self.chat(),"private":True,
+                                      "use_memory":True,"memory_query":"Synthetic project"})
+        self.assertEqual(response.status_code,200)
+        self.assertNotIn("memory_sources",response.text)
+        self.assertNotIn("KEEP_THIS_LOCAL",json.loads(self.calls[-1].content)["messages"][-1]["content"])
+        self.assertEqual(len(self.client.get("/api/memory").json()["notes"]),1)
+        self.assertEqual(self.client.get("/api/history").json(),{"conversations":[]})
+
+    def test_memory_uses_literal_search_and_validates_input(self):
+        self.assertEqual(self.client.post("/api/memory",json={"title":" ", "body":"note"}).status_code,422)
+        payload = {**self.chat(),"use_memory":True,"memory_query":'"" ( OR NEAR / *'}
+        r = self.client.post("/api/chat",json=payload)
+        self.assertEqual(r.status_code,200)
+        self.assertEqual(json.loads(r.text.splitlines()[0]),{"memory_sources":[]})
+        inaccessible = TestClient(self.app,base_url=ORIGIN)
+        self.assertEqual(inaccessible.get("/api/memory").status_code,403)
+
     def test_only_local_models(self):
         self.assertEqual(self.client.get("/api/models").json(), {"models":["custom:local","qwen3.8:27b"],"preferred":"qwen3.8:27b"})
         self.assertEqual(self.client.post("/api/chat", json=self.chat("model:cloud")).status_code, 422)

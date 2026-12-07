@@ -61,7 +61,14 @@ The command creates `sample-expenses.xlsx` in that folder. If the file already e
 
 For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The selected header row needs unique, nonblank column names. For precise totals, use numeric amounts or decimal-point values without currency symbols. Start with **Keep and flag** if you are not sure which rows should count as duplicates. Excel formulas are not recalculated; cached values may be stale and missing values are reported. The app rejects workbooks with macros, external workbook links, or embedded objects. If you trust the source, copy only the required values into a clean workbook or export those values to CSV.
 
-## 5. Troubleshoot or shut down
+## 5. Teach the assistant something and try autosave
+
+1. Open **Saved Memory**. Enter `LanternDesk release` as the title and `The LanternDesk release verification code is LANTERN_OK.` as the note. Select **Save note**.
+2. Start a normal **New chat**, leave **Use saved memory in this message** checked, and ask `What is the LanternDesk release verification code?` The assistant should show **Saved notes matched** below the conversation. Expand it to see the source. Use **Forget note** when you are done with the demo.
+3. Type an unfinished chat message or note without submitting, then refresh the browser. The draft and latest completed spreadsheet report should come back at the same local address. To remove the saved report, use **Clear saved report**.
+4. To keep a conversation out of local history and autosave, enable **Private chat (not saved)** first. Private Chat does not look up saved notes. Don't use saved memory as a password vault.
+
+## 6. Troubleshoot or shut down
 
 | What you see | What to try |
 | --- | --- |
@@ -73,6 +80,6 @@ For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The sel
 | **Local session not recognized** | Reload the assistant tab. A restart creates a new request token for the current launcher session. |
 | An error has an incident ID | Scroll to **Diagnostics** and look for the matching ID and next step. You can **Download error report** if needed. It does not include prompts, filenames, or workbook cells and is not sent automatically. |
 
-To shut down the assistant, press **Ctrl+C** in the terminal that launched it. Your saved chats stay on your PC. An open report and the in-memory diagnostic list do not carry over to a new launcher session.
+To shut down the assistant, press **Ctrl+C** in the terminal that launched it. Your saved chats and notes stay on your PC. The normal draft and latest completed report return in the same browser at the same address. Private Chat and the in-memory diagnostic list do not carry over.
 
 [Back to the project README](README.md)

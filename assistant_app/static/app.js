@@ -3,6 +3,55 @@ const $ = (id) => document.getElementById(id);
 let chats = [], active = null, reply = null, file = null, report = null, docs = [];
 let controller = null, preferred = "", installed = [], version = 0, docVersion = 0, ready = false;
 let privateMode = false, sessionRequest = null;
+let notesReady = false, memorySources = null, hasSavedReport = false;
+const workKeys = {draft:"nolan-assistant.v1.draft", note:"nolan-assistant.v1.note", report:"nolan-assistant.v1.report"};
+function loadWork(key) {
+  try { return JSON.parse(localStorage.getItem(workKeys[key])); }
+  catch { return null; }
+}
+function saveWork(key, value) {
+  if (privateMode) return;
+  try {
+    if (value === null || value === "") localStorage.removeItem(workKeys[key]);
+    else localStorage.setItem(workKeys[key], JSON.stringify(value));
+    if (key === "report") { hasSavedReport = value !== null; controls(); }
+    status("autosave-status", "Autosave on · work saved in this browser.");
+  } catch {
+    status("autosave-status", "Browser storage is unavailable. Save important work separately.", true);
+  }
+}
+function showMemorySources() {
+  const box = $("memory-sources");
+  box.replaceChildren();
+  if (privateMode || !memorySources) return;
+  if (!memorySources.length) { elt("p","No saved notes matched this message.",box); return; }
+  const details = elt("details","",box);
+  details.className = "memory-sources";
+  elt("summary","Saved notes matched: " + memorySources.length,details);
+  for (const source of memorySources) {
+    elt("strong","[" + source.citation + "] " + source.title,details);
+    elt("p",source.excerpt,details);
+  }
+}
+function restoreWork() {
+  $("message").value = typeof loadWork("draft") === "string" ? loadWork("draft").slice(0,10000) : "";
+  const note = loadWork("note");
+  $("note-title").value = typeof note?.title === "string" ? note.title.slice(0,90) : "";
+  $("note-body").value = typeof note?.body === "string" ? note.body.slice(0,2000) : "";
+  const last = loadWork("report");
+  hasSavedReport = Boolean(last);
+  if (last && typeof last.reference === "string" && Number.isFinite(last.rows) &&
+      Array.isArray(last.group_totals) && Array.isArray(last.duplicate_rows) && last.missing_by_column) {
+    displayReport(last);
+    status("file-status","Recovered the last saved report. Select the workbook again to recalculate.");
+  }
+}
+$("message").addEventListener("input", () => saveWork("draft",$("message").value));
+for (const id of ["note-title","note-body"]) $(id).addEventListener("input", () => {
+  const note = {title:$("note-title").value, body:$("note-body").value};
+  saveWork("note", note.title || note.body ? note : null);
+});
+
 let saves = Promise.resolve(), service = "checking", lastReply = null;
 function renderDashboard() {
   $("dash-models").textContent = service === "online" ? String(installed.length) : (service === "offline" ? "Offline" : "Checking");
@@ -65,6 +114,10 @@ function controls() {
   const busy = !!controller;
   for (const id of ["new", "delete", "history", "refresh", "model", "private-mode"]) $(id).disabled = busy || !ready;
   $("history").disabled ||= privateMode;
+  $("use-memory").disabled = busy || privateMode || !notesReady;
+  $("memory-panel").hidden = privateMode;
+  $("forget-report").disabled = privateMode || !hasSavedReport;
+  $("memory-link").hidden = privateMode;
   $("send").disabled = busy || !ready || !$("model").value;
   $("stop").disabled = !busy;
   $("delete").disabled = busy || !ready || !active;
@@ -97,9 +150,10 @@ function render() {
   controls();
 }
 function newChat() {
-  active = null;
-  $("message").value = "";
-  modelChoices(); render(); $("message").focus();
+  active = null; memorySources = null;
+  const savedDraft = privateMode ? "" : loadWork("draft");
+  $("message").value = typeof savedDraft === "string" ? savedDraft.slice(0,10000) : "";
+  modelChoices(); render(); showMemorySources(); $("message").focus();
 }
 async function models() {
   service = "checking"; renderDashboard();
@@ -119,18 +173,28 @@ $("refresh").onclick = models;
 $("new").onclick = newChat;
 $("private-mode").onchange = () => {
   const next = $("private-mode").checked;
-  const needsConfirmation = Boolean($("message").value.trim() || (privateMode && active?.messages.length));
-  if (needsConfirmation && !confirm("Switching modes starts a new chat and discards the current unsaved text. Continue?")) {
+  const needsConfirmation = Boolean(privateMode && ($("message").value.trim() || active?.messages.length || report));
+  if (needsConfirmation && !confirm("Leave Private Chat and discard this unsaved session?")) {
     $("private-mode").checked = privateMode;
     return;
   }
+  if (next) saveWork("draft",$("message").value);
   privateMode = next;
+  file = null; $("file").value = ""; $("sheet").replaceChildren(); invalidate();
+  status("file-status", "No workbook selected.");
+  docs = []; $("docs").value = ""; $("include-docs").checked = false; $("include-docs").disabled = true;
+  status("doc-status","");
   newChat();
-  status("chat-status",privateMode ? "Private chat: this conversation will not be saved." : "Chat history is on.");
+  if (!privateMode) restoreWork();
+  status("autosave-status",privateMode ? "Private Chat · autosave is off." : "Autosave: on in this browser.");
+  status("chat-status",privateMode ? "Private Chat: saved memory and autosave are off." : "Chat history is on.");
 };
 $("history").onchange = () => {
   active = chats.find((x) => x.id === $("history").value) || null;
-  $("message").value = ""; modelChoices(); render();
+  memorySources = null;
+  const savedDraft = loadWork("draft");
+  $("message").value = typeof savedDraft === "string" ? savedDraft.slice(0,10000) : "";
+  modelChoices(); render(); showMemorySources();
 };
 $("model").onchange = () => {
   if (active) { active.model = $("model").value; save(); }
@@ -179,12 +243,14 @@ $("chat-form").onsubmit = async (ev) => {
   while (messages.reduce((n, x) => n + x.content.length, 0) > 70000 && messages.length > 1) messages.shift();
   const startedAt = performance.now();
   controller = new AbortController(); reply = {role: "assistant", content: ""};
+  memorySources = null; showMemorySources(); saveWork("draft",prompt);
   $("message").value = ""; $("include-report").checked = false; $("include-docs").checked = false;
   status("chat-status", "Generating with " + model + "…"); render();
   let complete = false;
   try {
     const res = await api("/api/chat", {method: "POST", headers: {"Content-Type": "application/json"},
-      signal: controller.signal, body: JSON.stringify({model, messages})});
+      signal: controller.signal, body: JSON.stringify({model, messages, private:privateMode,
+        use_memory:!privateMode && notesReady && $("use-memory").checked, memory_query:prompt})});
     const read = res.body.getReader(), decoder = new TextDecoder();
     let pending = "";
     while (!complete) {
@@ -199,6 +265,9 @@ $("chat-form").onsubmit = async (ev) => {
         if (part.error) {
           if (part.incident) void refreshErrors();
           throw new Error(part.error + (part.incident ? " Incident: " + part.incident : ""));
+        }
+        if (Array.isArray(part.memory_sources) && !privateMode) {
+          memorySources = part.memory_sources; showMemorySources();
         }
         if (part.token) { reply.content = (reply.content + part.token).slice(0, 18000); render(); }
         if (part.done) { complete = true; break; }
@@ -218,10 +287,12 @@ $("chat-form").onsubmit = async (ev) => {
     }
     while (!privateMode && budget() > 210000 && active.messages.length > 2) active.messages.splice(0, 2);
     save();
+    saveWork("draft", $("message").value);
     lastReply = {seconds: ((performance.now() - startedAt) / 1000).toFixed(1), model};
     status("chat-status", "Reply complete · " + model + (privateMode ? " · Not saved" : ""));
   } catch (error) {
     if (!$("message").value) $("message").value = prompt;
+    saveWork("draft", $("message").value);
     status("chat-status", error.name === "AbortError" ? "Stopped. You can edit and resend your draft." : error.message, true);
   } finally {
     controller?.abort();
@@ -294,16 +365,8 @@ $("preview").onclick = async () => {
   } catch(error) { if (current === version) status("file-status",error.message,true); }
   finally { if (current === version) $("preview").disabled = false; }
 };
-$("analysis").onsubmit = async (ev) => {
-  ev.preventDefault(); if (!file) return;
-  const current = ++version;
-  clearReport(); $("report-fields").disabled = true;
-  status("file-status","Calculating…");
-  try {
-    const r = await fileRequest("report",{...sheetOptions(),amount:$("amount").value,group:$("group").value,
-      duplicates:$("duplicates").value,duplicate_key:$("duplicate-key").value,
-      date_column:$("date-column").value,start:$("start").value,end:$("end").value});
-    if (current !== version) return;
+function displayReport(r) {
+  $("results").replaceChildren();
     report = r; renderDashboard();
     const out = $("results");
     elt("h3",r.total !== null ? "Total: " + r.total : "Worksheet report",out);
@@ -318,6 +381,24 @@ $("analysis").onsubmit = async (ev) => {
     if (r.group_totals.length) renderTable(out,["Group","Total"],r.group_totals);
     if (r.groups_omitted) elt("p",r.groups_omitted + " additional groups omitted.",out);
     $("include-report").disabled = false; $("export").disabled = false;
+}
+$("forget-report").onclick = () => {
+  if (privateMode || !hasSavedReport || !confirm("Clear the last report saved in this browser? Downloaded reports will not be changed.")) return;
+  saveWork("report",null); clearReport();
+  status("file-status","Saved report cleared.");
+};
+$("analysis").onsubmit = async (ev) => {
+  ev.preventDefault(); if (!file) return;
+  const current = ++version;
+  clearReport(); $("report-fields").disabled = true;
+  status("file-status","Calculating…");
+  try {
+    const r = await fileRequest("report",{...sheetOptions(),amount:$("amount").value,group:$("group").value,
+      duplicates:$("duplicates").value,duplicate_key:$("duplicate-key").value,
+      date_column:$("date-column").value,start:$("start").value,end:$("end").value});
+    if (current !== version) return;
+    displayReport(r);
+    saveWork("report",r);
     status("file-status","Analysis complete. The workbook is unchanged.");
   } catch(error) { if (current === version) status("file-status",error.message,true); }
   finally { if (current === version) $("report-fields").disabled = false; }
@@ -349,6 +430,56 @@ $("docs").onchange = async () => {
     status("doc-status",docs.length + " reference file(s) passed the Defender check.");
   } catch (error) { if (current === docVersion) status("doc-status",error.message,true); }
 };
+let memoryListVersion = 0;
+async function listNotes() {
+  const current = ++memoryListVersion;
+  try {
+    const payload = await (await api("/api/memory")).json();
+    if (current !== memoryListVersion) return;
+    const container = $("memory-list");
+    container.replaceChildren();
+    for (const note of payload.notes) {
+      const card = elt("details","",container);
+      card.className = "memory-note";
+      elt("summary",note.title,card);
+      elt("pre",note.body,card);
+      const drop = elt("button","Forget note",card);
+      drop.type = "button";
+      drop.onclick = async () => {
+        if (privateMode || !confirm("Forget this saved note?")) return;
+        drop.disabled = true;
+        try {
+          await api("/api/memory/" + encodeURIComponent(note.id), {method:"DELETE"});
+          memorySources = null; showMemorySources(); await listNotes();
+        } catch(error) { status("memory-status",error.message,true); drop.disabled=false; }
+      };
+    }
+    notesReady = true;
+    status("memory-status", payload.notes.length ? payload.notes.length + " saved note(s)." : "No saved notes yet.");
+  } catch(error) {
+    if (current !== memoryListVersion) return;
+    notesReady = false;
+    status("memory-status", "Saved Memory unavailable: " + error.message,true);
+  }
+  controls();
+}
+$("memory-form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  if (privateMode) return;
+  const title = $("note-title").value.trim(), body = $("note-body").value.trim();
+  if (!title || !body) { status("memory-status","Enter both a title and note.",true); return; }
+  $("memory-save").disabled = true;
+  try {
+    await api("/api/memory",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title,body})});
+    const latest = {title:$("note-title").value, body:$("note-body").value};
+    if (latest.title.trim() === title && latest.body.trim() === body) {
+      $("note-title").value = ""; $("note-body").value = ""; saveWork("note",null);
+    }
+    await listNotes();
+  } catch(error) { status("memory-status",error.message,true); }
+  finally { $("memory-save").disabled = false; }
+};
+
 let diagnosticSnapshot = null;
 let diagnosticRequest = 0;
 async function refreshErrors() {
@@ -383,6 +514,7 @@ $("clear-errors").onclick = async () => {
 
 (async () => {
   void refreshErrors();
+  restoreWork(); void listNotes();
   controls();
   try {
     chats = (await (await api("/api/history")).json()).conversations;

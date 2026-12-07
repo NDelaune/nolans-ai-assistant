@@ -13,12 +13,14 @@
 </div></section>
 <main class="layout"><section id="chat-work" class="panel">
 <div class="head"><div><p class="eyebrow">01 / CHAT</p><h2>Conversation</h2></div><div class="actions"><button id="new">New chat</button><button id="delete">Delete chat</button></div></div>
-<div class="toolbar"><label>Local model <select id="model"></select></label><button id="refresh">Refresh models</button><label>History <select id="history"></select></label></div>
+<div class="toolbar"><label>Local model <select id="model"></select></label><button id="refresh">Refresh models</button><a id="memory-link" href="#memory-panel">Saved Memory</a><label>History <select id="history"></select></label></div>
 <div id="messages" class="messages" aria-label="Conversation messages"></div>
+<div id="memory-sources" aria-live="polite"></div>
 <form id="chat-form"><label class="check"><input type="checkbox" id="private-mode"> Private chat (not saved)</label><label>Your message<textarea id="message" autocomplete="off" placeholder="Ask a question, or explain the spreadsheet results…" rows="3" maxlength="10000"></textarea></label>
+<label class="check"><input id="use-memory" type="checkbox" checked> Use saved memory in this message</label>
 <label class="check"><input id="include-report" type="checkbox" disabled> Include the spreadsheet result in this message</label>
 <label class="check"><input id="include-docs" type="checkbox" disabled> Include matching snippets from the reference files</label>
-<div class="actions"><button class="primary" id="send" type="submit">Send</button><button type="button" id="stop" disabled>Stop</button></div><p id="chat-status" class="status" role="status"></p></form>
+<div class="actions"><button class="primary" id="send" type="submit">Send</button><button type="button" id="stop" disabled>Stop</button></div><p id="chat-status" class="status" role="status"></p><p id="autosave-status" class="status" role="status">Autosave: on in this browser for drafts and the latest report.</p></form>
 </section><div class="stack"><section id="workbook-work" class="panel">
 <div class="head"><div><p class="eyebrow">02 / WORKBOOK</p><h2>Excel &amp; CSV</h2></div><span class="badge">Read only</span></div>
 <p>Choose a workbook, pick a worksheet, and preview the columns. Microsoft Defender must clear the file before analysis.</p>
@@ -31,11 +33,19 @@
 <label>Duplicate key <select id="duplicate-key"></select></label><label>Duplicates <select id="duplicates"><option value="keep">Keep and flag</option><option value="first">Keep first</option><option value="last">Keep last</option></select></label>
 <label>Date column <select id="date-column"></select></label><span></span><label>Start date <input id="start" type="date"></label><label>End date <input id="end" type="date"></label></div>
 <button class="primary" type="submit">Analyze worksheet</button></fieldset></form>
-<div id="results" aria-live="polite" class="results"></div><button type="button" id="export" disabled>Review and download report</button>
+<div id="results" aria-live="polite" class="results"></div><div class="actions"><button type="button" id="export" disabled>Review and download report</button><button type="button" id="forget-report">Clear saved report</button></div>
 </section><section class="panel"><p class="eyebrow">03 / SOURCES</p><h2>Reference files</h2>
 <p>Choose up to 10 small .txt or .md files. The local app checks them with Defender first. Matching lines go to Ollama only if you opt in for a message.</p>
 <label>Text or Markdown <input type="file" id="docs" accept=".txt,.md" multiple></label><p id="doc-status" class="status" role="status"></p></section></div>
 </main>
+<section id="memory-panel" class="overview diagnostics" aria-labelledby="memory-title">
+<div class="panel"><div class="head"><div><p class="eyebrow">SAVED KNOWLEDGE</p><h2 id="memory-title">Saved Memory</h2></div><span class="badge">Local notes only</span></div>
+<p>Save facts or project notes you want Nolan's AI Assistant to look up later. Chats and files are not automatically added.</p>
+<form id="memory-form"><label>Note title <input id="note-title" maxlength="90" required></label>
+<label>What to remember <textarea id="note-body" rows="3" maxlength="2000" required></textarea></label>
+<button id="memory-save" class="primary" type="submit">Save note</button></form>
+<p id="memory-status" class="status" role="status"></p><div id="memory-list" class="scroll"></div>
+</div></section>
 <section class="overview diagnostics" aria-labelledby="diagnostics-title">
 <div class="panel"><div class="head"><div><p class="eyebrow">04 / SUPPORT</p><h2 id="diagnostics-title">Diagnostics</h2></div><span class="badge">Never sent automatically</span></div>
 <p>Recent errors from this app session. Reports contain only incident codes, times, and suggested next steps, not chat text or workbook data.</p>

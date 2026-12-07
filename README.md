@@ -24,6 +24,13 @@ The app prefers `qwen3.8:27b` if installed. Otherwise choose any listed local mo
 - **File context in chat:** opt into including a completed spreadsheet report, or matching snippets from explicitly selected text or Markdown files. Files are not automatically indexed or pushed to the model. Context keywords are matched locally; model-generated answers can still be wrong. Check the displayed cell references and line numbers.
 - **Export:** review a completed report and confirm downloading a separate JSON file. There is no server-side write to the workbook or export folder.
 
+## Saved Memory and autosave
+
+- **Remember a note:** in **Saved Memory**, enter a title and short note, then select **Save note**. In a regular conversation, leave **Use saved memory in this message** checked. The assistant searches the notes locally, gives Ollama short relevant excerpts, and shows the source labels below the conversation. You can turn this off for any message or use **Forget note** to remove a note from future searches. Forgetting a note does not remove earlier answers that quoted it.
+- **How retrieval works:** this is local keyword-based retrieval augmented generation (RAG), using SQLite full-text search. It does not train or update the model, use a vector service, or learn automatically from your chats and files. Up to four matches are sent per turn. Use specific terms from the note when asking about it. Notes are stored in `memory.sqlite3` alongside local chat history; it is not encrypted storage.
+- **Autosave:** ordinary completed chats and saved notes are stored on your PC. The draft chat message, draft note, and latest completed spreadsheet report are also kept in the same browser and restored when you reload at the same local address. This does not retain the original workbook, restore a reply that was stopped, copy data to the cloud, or replace backups. **Clear saved report** removes the browser copy, not downloaded files. Clearing browser site data removes drafts and the saved report.
+- **Private Chat:** the app neither retrieves saved notes nor autosaves new work in private mode. Starting it does not erase your existing saved history or normal drafts.
+
 ## Security and privacy
 
 - **Browser request protection:** the app remains on localhost. Its UI receives a fresh request token each time the app starts. The API also checks the request's origin and hostname. If a browser tab was left open across an app restart, reload it. These checks protect against web origins, not untrusted software already running on the same PC.

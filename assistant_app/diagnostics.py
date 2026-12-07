@@ -10,6 +10,7 @@ ACTIONS = {
     "spreadsheet": "Check the file format, sheet, header row, and range, then try again.",
     "history": "Check write access and free disk space for local history.",
     "attachment": "Check the selected file and the antivirus status in Windows Security.",
+    "memory": "Check free disk space and access to the local memory database."
 }
 EVENT_CODES = frozenset({
     "OLLAMA_UNAVAILABLE", "MODEL_NOT_AVAILABLE", "REPLY_ALREADY_RUNNING",
