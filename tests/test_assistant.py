@@ -143,6 +143,37 @@ class AppTests(unittest.TestCase):
         r = self.post_file(data=out.getvalue(),filename="book.xlsx",sheet="Expenses",amount="Amount").json()
         self.assertEqual((r["cached_formula"],r["missing_formula"],r["total"]),(1,0,"15.84"))
 
+    def test_diagnostics_has_reference_but_no_uploaded_data(self):
+        self.assertEqual(self.client.get("/api/diagnostics").json()["events"], [])
+        r = self.post_file(data=b"private cell", filename="private-workbook.xlsx")
+        incident = r.headers["x-incident-id"]
+        report = self.client.get("/api/diagnostics").json()
+        self.assertNotIn("private", json.dumps(report))
+        self.assertEqual(report["events"][0]["id"], incident)
+        self.assertEqual(report["events"][0]["code"], "SPREADSHEET_INVALID")
+        self.assertEqual(set(report["events"][0]), {"id","time_utc","operation","code","status","next_step"})
+        self.assertEqual(self.client.delete("/api/diagnostics",headers={"Origin":"https://foreign.example"}).status_code,403)
+        self.assertEqual(len(self.client.get("/api/diagnostics").json()["events"]),1)
+        self.assertEqual(self.client.delete("/api/diagnostics").status_code,200)
+        self.assertEqual(self.client.get("/api/diagnostics").json()["events"],[])
+
+    def test_failed_stream_diagnostics_do_not_capture_model_payload(self):
+        self.output = '{"error":"private conversation content"}\n'
+        lines = list(map(json.loads,self.client.post("/api/chat",json=self.chat()).text.splitlines()))
+        self.assertNotIn("private",json.dumps(lines))
+        report = self.client.get("/api/diagnostics").json()
+        self.assertEqual(report["events"][0]["id"],lines[0]["incident"])
+        self.assertEqual(report["events"][0]["code"],"OLLAMA_GENERATION_FAILED")
+        self.assertNotIn("private",json.dumps(report))
+
+    def test_report_retains_only_latest_40_incidents(self):
+        self.broken = True
+        incidents = [self.client.get("/api/models").headers["x-incident-id"] for _ in range(43)]
+        events = self.client.get("/api/diagnostics").json()["events"]
+        self.assertEqual(len(events),40)
+        self.assertEqual([e["id"] for e in events],list(reversed(incidents[-40:])))
+        self.assertEqual(events[0]["code"],"OLLAMA_UNAVAILABLE")
+
     def test_invalid_files_ranges_and_headers_are_rejected(self):
         for data,filename,params in [(b"bad","x.xlsx",{}),(CSV,"x.xlsm",{}),
                                      (CSV,"x.csv",{"region":"A1:XFD100000"}),

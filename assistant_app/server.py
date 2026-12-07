@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .diagnostics import Diagnostics
 from .sheets import MAX_BYTES, analyze, inspect, read_table
 
 STATIC = Path(__file__).with_name("static")
@@ -68,6 +69,7 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
     db = Path(data_dir or os.getenv("NOLAN_DATA_DIR") or
               (Path(os.getenv("LOCALAPPDATA") or Path.home()) / "NolansAIAssistant")) / "history.sqlite3"
     lock = asyncio.Lock()
+    diagnostics = Diagnostics()
     app = FastAPI(title="Nolan's AI Assistant", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
@@ -81,6 +83,30 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
             conn.close()
             raise
 
+    operations = {
+        "/api/models": "models", "/api/chat": "chat", "/api/history": "history",
+        "/api/spreadsheet/inspect": "spreadsheet", "/api/spreadsheet/report": "spreadsheet",
+    }
+
+    def fault_code(operation, status):
+        if status == 413:
+            return "REQUEST_TOO_LARGE"
+        if status == 503 and operation in {"models", "chat"}:
+            return "OLLAMA_UNAVAILABLE"
+        if status == 409 and operation == "chat":
+            return "REPLY_ALREADY_RUNNING"
+        if status == 422 and operation == "spreadsheet":
+            return "SPREADSHEET_INVALID"
+        if status == 422 and operation == "chat":
+            return "MODEL_NOT_AVAILABLE"
+        if status >= 500:
+            return "HISTORY_ERROR" if operation == "history" else "LOCAL_INTERNAL_ERROR"
+        return "INVALID_REQUEST"
+
+    def stream_error(code, message, status=502):
+        incident = diagnostics.add("chat", code, status)
+        return event({"error": message, "incident": incident})
+
     @app.middleware("http")
     async def protect(request, call_next):
         origin = request.headers.get("origin")
@@ -88,14 +114,27 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
             origin is not None and origin != f"http://{request.headers.get('host', '')}"
         ):
             return JSONResponse({"detail": "This assistant only accepts same-origin local requests."}, 403)
+        operation = operations.get(request.url.path)
         header = request.headers.get("content-length")
         if request.method in {"POST", "PUT", "PATCH"}:
             limit = MAX_BYTES if request.url.path.startswith("/api/spreadsheet/") else 1024 * 1024
             if not header or not header.isdecimal():
                 return JSONResponse({"detail": "This request needs a content length."}, 411)
             if int(header) > limit:
-                return JSONResponse({"detail": "Request too large."}, 413)
-        response = await call_next(request)
+                response = JSONResponse({"detail": "Request too large."}, 413)
+                if operation:
+                    response.headers["X-Incident-ID"] = diagnostics.add(operation, "REQUEST_TOO_LARGE", 413)
+                return response
+        try:
+            response = await call_next(request)
+        except Exception:
+            if not operation:
+                raise
+            response = JSONResponse({"detail": "The local app hit an unexpected error. Check Diagnostics and retry."}, 500)
+        if operation and response.status_code >= 400:
+            response.headers["X-Incident-ID"] = diagnostics.add(
+                operation, fault_code(operation, response.status_code), response.status_code
+            )
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -113,6 +152,15 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
     @app.get("/app.css")
     def stylesheet():
         return FileResponse(STATIC / "app.css", media_type="text/css")
+
+    @app.get("/api/diagnostics")
+    def recent_errors():
+        return diagnostics.snapshot()
+
+    @app.delete("/api/diagnostics")
+    def clear_errors():
+        diagnostics.clear()
+        return {"cleared": True}
 
     @app.get("/api/health")
     def health():
@@ -166,7 +214,7 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
 
         async def stream():
             if lock.locked():
-                yield event({"error": "Another reply is running. Stop it or wait for it to finish."})
+                yield stream_error("REPLY_ALREADY_RUNNING", "Another reply is running. Stop it or wait for it to finish.", 409)
                 return
             async with lock, client(httpx.Timeout(120, connect=6)) as http:
                 try:
@@ -180,7 +228,7 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
                                 continue
                             item = json.loads(line)
                             if item.get("error"):
-                                yield event({"error": "Ollama reported an error while generating. Check Ollama and retry."})
+                                yield stream_error("OLLAMA_GENERATION_FAILED", "Ollama reported an error while generating. Check Ollama and retry.")
                                 return
                             token = item.get("message", {}).get("content")
                             if isinstance(token, str) and token:
@@ -188,9 +236,9 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None):
                             if item.get("done") is True:
                                 yield event({"done": True, "model": body.model})
                                 return
-                    yield event({"error": "Ollama ended the stream before completing the reply."})
+                    yield stream_error("CHAT_STREAM_INCOMPLETE", "Ollama ended the stream before completing the reply.")
                 except (httpx.HTTPError, ValueError, AttributeError, TypeError):
-                    yield event({"error": "The local model stopped responding. Check Ollama and retry."})
+                    yield stream_error("OLLAMA_STREAM_LOST", "The local model stopped responding. Check Ollama and retry.")
 
         return StreamingResponse(stream(), media_type="application/x-ndjson")
 

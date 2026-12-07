@@ -33,7 +33,10 @@ async function api(url, options) {
   if (!res.ok) {
     let data;
     try { data = await res.json(); } catch { data = {}; }
-    throw new Error(typeof data.detail === "string" ? data.detail : "Request failed (" + res.status + ").");
+    const incident = res.headers.get("x-incident-id");
+    const message = typeof data.detail === "string" ? data.detail : "Request failed (" + res.status + ").";
+    if (incident) void refreshErrors();
+    throw new Error(message + (incident ? " Incident: " + incident : ""));
   }
   return res;
 }
@@ -161,7 +164,10 @@ $("chat-form").onsubmit = async (ev) => {
         const line = pending.slice(0, cut); pending = pending.slice(cut + 1);
         if (!line) continue;
         const part = JSON.parse(line);
-        if (part.error) throw new Error(part.error);
+        if (part.error) {
+          if (part.incident) void refreshErrors();
+          throw new Error(part.error + (part.incident ? " Incident: " + part.incident : ""));
+        }
         if (part.token) { reply.content = (reply.content + part.token).slice(0, 18000); render(); }
         if (part.done) { complete = true; break; }
       }
@@ -304,7 +310,40 @@ $("docs").onchange = async () => {
     status("doc-status",docs.length + " reference file(s) selected in this tab.");
   } catch { if (current === docVersion) status("doc-status","Could not read the selected text files.",true); }
 };
+let diagnosticSnapshot = null;
+let diagnosticRequest = 0;
+async function refreshErrors() {
+  const version = ++diagnosticRequest;
+  try {
+    const data = await (await api("/api/diagnostics")).json();
+    if (version !== diagnosticRequest) return;
+    diagnosticSnapshot = data;
+    const target = $("diagnostics-list");
+    target.replaceChildren();
+    if (data.events.length) renderTable(target, ["Time (UTC)", "Operation", "Code", "Incident", "Next step"],
+      data.events.map((e) => [e.time_utc, e.operation, e.code, e.id, e.next_step]));
+    status("diagnostics-status", data.events.length ? data.events.length + " recent error(s)." : "No errors recorded in this app session.");
+    $("download-errors").disabled = !data.events.length; $("clear-errors").disabled = !data.events.length;
+  } catch (error) {
+    if (version !== diagnosticRequest) return;
+    status("diagnostics-status", "Diagnostics unavailable: " + error.message, true);
+  }
+}
+$("refresh-errors").onclick = refreshErrors;
+$("download-errors").onclick = () => {
+  if (!diagnosticSnapshot?.events.length || !confirm("Download a report containing the listed local incidents? Nothing is sent.")) return;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(diagnosticSnapshot,null,2)],{type:"application/json"}));
+  const link = document.createElement("a"); link.href=url; link.download="nolan-assistant-errors.json"; link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$("clear-errors").onclick = async () => {
+  if (!confirm("Clear incidents from this app session?")) return;
+  try { await api("/api/diagnostics",{method:"DELETE"}); await refreshErrors(); }
+  catch(error) { status("diagnostics-status",error.message,true); }
+};
+
 (async () => {
+  void refreshErrors();
   controls();
   try {
     chats = (await (await api("/api/history")).json()).conversations;

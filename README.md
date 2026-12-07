@@ -22,6 +22,10 @@ The app prefers `qwen3.8:27b` if installed. Otherwise choose any listed local mo
 - **File context in chat:** opt into including a completed spreadsheet report, or matching snippets from explicitly selected text or Markdown files. Files are not automatically indexed or pushed to the model. Context keywords are matched locally; model-generated answers can still be wrong. Check the displayed cell references and line numbers.
 - **Export:** review a completed report and confirm downloading a separate JSON file. There is no server-side write to the workbook or export folder.
 
+## Error reporting
+
+An error message includes an incident ID when the app records it. In **Diagnostics**, refresh recent incidents, see their suggested next steps, and optionally download or clear the report. At most 40 incidents are kept in memory per launcher session. Reports contain only time, operation, code, HTTP status, incident ID, and a preset suggestion. No prompts, filenames, workbook cells, keys, or stack traces are collected by this report. The app never sends it automatically.
+
 ## Limits and data
 
 The workbook limit is 6 MiB and the selected area must fit within the first 64 columns and 10,000 rows. This version supports .xlsx and UTF-8 CSV, not .xls or macro-enabled files. Numeric text should use a decimal point without currency symbols or grouping separators. Blank or unrecognized amounts are flagged and excluded. A group summary contains up to 100 groups. Chat stores the last 20 conversations subject to a local size limit. Reference files and uploaded workbooks themselves are not retained. Conversation text can still contain data the user includes or the model quotes.

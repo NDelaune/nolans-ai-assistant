@@ -105,6 +105,18 @@ def main():
                 expect(page.locator(".message.assistant")).to_have_count(0)
                 page.reload()
                 expect(page.locator(".message.assistant")).to_have_count(0)
+                expect(page.locator("#diagnostics-status")).to_contain_text("No errors recorded")
+                page.locator("#file").set_input_files({"name":"private-demo.xlsx","mimeType":"application/octet-stream","buffer":b"not an xlsx"})
+                expect(page.locator("#file-status")).to_contain_text("Incident:")
+                expect(page.locator("#diagnostics-list")).to_contain_text("SPREADSHEET_INVALID")
+                page.once("dialog",lambda d:d.accept())
+                with page.expect_download() as incident:
+                    page.locator("#download-errors").click()
+                diag = incident.value.path().read_text(encoding="utf-8")
+                assert "SPREADSHEET_INVALID" in diag and "private-demo.xlsx" not in diag
+                page.once("dialog",lambda d:d.accept())
+                page.locator("#clear-errors").click()
+                expect(page.locator("#diagnostics-status")).to_contain_text("No errors recorded")
                 page.set_viewport_size({"width":390,"height":850})
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 assert not errors, errors
