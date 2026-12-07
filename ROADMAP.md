@@ -2,7 +2,7 @@
 
 A Windows-first assistant for working with local documents, data, and code using Ollama and your own models. The goal is not another chatbot: it is an assistant that shows its sources, previews changes before making them, and tells you what it could not verify.
 
-**Status:** Build plan only. The application is not implemented yet.
+**Status:** The local Windows app is running today: Ollama chat, Excel/CSV analysis, a dashboard, diagnostics, saved memory, and autosave. The sections below describe the product direction, including work not yet shipped.
 
 ## Three things that will make it stand out
 
@@ -44,6 +44,8 @@ Use Ollama's [model listing](https://docs.ollama.com/api/tags), [chat API](https
 
 Select a local model, attach a synthetic Excel expense workbook in the chat box, and ask “What did I spend this month, by category?” Choose the sheet and resolve three flagged rows. Check the cell references and exact subtotal, then approve a separate report export. The original workbook stays unchanged. Do not add shell execution, account integrations, or autonomous background jobs to this first version.
 
-## Next commit
+## Next improvements
 
-Scaffold the Ollama adapter and Windows launcher, then add a fake model for deterministic tests and an opt-in live Ollama smoke test. Build the chat box and model picker before adding workbook attachments, integrations, or multi-agent orchestration. Keep model concurrency at one initially; measure latency and memory before adding parallel workers.
+1. Save each conversation independently so separate tabs can work on different chats without conflict.
+2. Add a local backup and restore flow for chat history and saved notes, with a preview before overwriting anything.
+3. Build a repeatable benchmark for installed models that compares answer quality, citations, and response time on the same synthetic documents.

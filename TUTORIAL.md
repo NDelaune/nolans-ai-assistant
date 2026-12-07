@@ -16,7 +16,7 @@ Downloading a model requires internet access and disk space. The assistant app i
 ## 2. Download and open the assistant
 
 1. Open the [GitHub repository](https://github.com/NDelaune/nolans-ai-assistant). Select **Code → Download ZIP**, then right-click the ZIP in File Explorer and choose **Extract All**. Do not run the app from inside the ZIP.
-2. Open the extracted folder that contains `start.cmd`. Double-click **start.cmd**. The first launch installs the Python packages into a virtual environment inside this folder. This requires internet access the first time.
+2. Open the extracted folder that contains `start.cmd`. Double-click **start.cmd**. The first launch installs the Python packages into a virtual environment inside this folder. Internet access is needed on the first launch and when an update requires packages that aren't available locally. The launcher checks for dependency changes automatically.
 3. When the browser opens, look for **Nolan's AI Assistant** and an **Ollama connected** badge. If no tab opens, visit [http://127.0.0.1:8765/](http://127.0.0.1:8765/) on the same PC. Leave the terminal window open while using the app.
 
 To run it from a terminal instead, type `powershell` in File Explorer's address bar while the extracted folder is open. Press Enter, then run:
@@ -64,7 +64,7 @@ For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The sel
 ## 5. Teach the assistant something and try autosave
 
 1. Open **Saved Memory**. Enter `LanternDesk release` as the title and `The LanternDesk release verification code is LANTERN_OK.` as the note. Select **Save note**.
-2. Start a normal **New chat**, leave **Use saved memory in this message** checked, and ask `What is the LanternDesk release verification code?` The assistant should show **Saved notes matched** below the conversation. Expand it to see the source. Use **Forget note** when you are done with the demo.
+2. Start a normal **New chat**, leave **Use saved memory in this message** checked, and ask `What is the LanternDesk release verification code?` The assistant should show **Saved notes matched** below the conversation. Expand it to see the source. A saved reply keeps a reference to the note so you can check it later. Use **Forget note** when you are done with the demo. This removes the note from future searches and marks its reference as forgotten, but it does not redact past answers.
 3. Type an unfinished chat message or note without submitting, then refresh the browser. The draft and latest completed spreadsheet report should come back at the same local address. To remove the saved report, use **Clear saved report**.
 4. To keep a conversation out of local history and autosave, enable **Private chat (not saved)** first. Private Chat does not look up saved notes. Don't use saved memory as a password vault.
 
@@ -77,6 +77,7 @@ For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The sel
 | Browser cannot connect | Check that the launcher window is still open. If it says the port is busy, check whether the assistant is already running at [localhost:8765](http://127.0.0.1:8765/). |
 | **Preview worksheet** reports a header or range problem | Confirm the worksheet and header row. For a smaller selection, use a range like `A1:F200`. Supported inputs are `.xlsx` and UTF-8 CSV. |
 | File check blocked or Defender unavailable | Do not bypass the warning or turn off antivirus. Check **Windows Security** and **Diagnostics**. If the file came from an unfamiliar sender, ask for a clean copy from a trusted source. |
+| **History changed in another tab** | Download your unsaved conversation first if you want to keep it, then reload saved history. The older tab cannot overwrite newer work. |
 | **Local session not recognized** | Reload the assistant tab. A restart creates a new request token for the current launcher session. |
 | An error has an incident ID | Scroll to **Diagnostics** and look for the matching ID and next step. You can **Download error report** if needed. It does not include prompts, filenames, or workbook cells and is not sent automatically. |
 

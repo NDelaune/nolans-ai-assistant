@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .diagnostics import Diagnostics
@@ -44,14 +44,30 @@ class Note(BaseModel):
     body: str = Field(min_length=1, max_length=2000)
 
 
+class MemoryReference(BaseModel):
+    id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    citation: str = Field(pattern=r"^M[1-4]$")
+
+
+class SavedMessage(Message):
+    memory_sources: list[MemoryReference] | None = Field(default=None, max_length=4)
+
+    @model_validator(mode="after")
+    def assistant_sources_only(self):
+        if self.role != "assistant" and self.memory_sources is not None:
+            raise ValueError("Only assistant replies can have saved note sources.")
+        return self
+
+
 class Conversation(BaseModel):
     id: str = Field(pattern=r"^[a-zA-Z0-9-]{8,70}$")
     title: str = Field(min_length=1, max_length=100)
     model: str = Field(max_length=150)
-    messages: list[Message] = Field(max_length=80)
+    messages: list[SavedMessage] = Field(max_length=80)
 
 
 class History(BaseModel):
+    revision: int = Field(ge=0, strict=True)
     conversations: list[Conversation] = Field(max_length=20)
 
 
@@ -112,6 +128,8 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None, scanner=None):
             return "OLLAMA_UNAVAILABLE"
         if status == 409 and operation == "chat":
             return "REPLY_ALREADY_RUNNING"
+        if status == 409 and operation == "history":
+            return "HISTORY_CONFLICT"
         if status == 422 and operation == "spreadsheet":
             return "SPREADSHEET_INVALID"
         if status == 422 and operation == "chat":
@@ -224,14 +242,24 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None, scanner=None):
     def history():
         with closing(connect()) as conn:
             row = conn.execute("SELECT document FROM history WHERE id = 1").fetchone()
-        return json.loads(row[0]) if row else {"conversations": []}
+        state = json.loads(row[0]) if row else {"conversations": []}
+        state.setdefault("revision", 0)  # Legacy history documents predate revisions.
+        return state
 
     @app.put("/api/history")
     def save_history(body: History):
         with closing(connect()) as conn, conn:
+            # Lock before reading so concurrent tabs cannot both write the same revision.
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT document FROM history WHERE id = 1").fetchone()
+            revision = json.loads(row[0]).get("revision", 0) if row else 0
+            if body.revision != revision:
+                raise HTTPException(409, "History changed in another tab. Reload saved history before saving again.")
+            next_revision = revision + 1
+            state = body.model_copy(update={"revision": next_revision})
             conn.execute("INSERT INTO history(id, document) VALUES(1, ?) ON CONFLICT(id) "
-                         "DO UPDATE SET document = excluded.document", (body.model_dump_json(),))
-        return {"saved": True}
+                         "DO UPDATE SET document = excluded.document", (state.model_dump_json(exclude_none=True),))
+        return {"saved": True, "revision": next_revision}
 
     @app.get("/api/memory")
     def notes():

@@ -3,6 +3,7 @@ const $ = (id) => document.getElementById(id);
 let chats = [], active = null, reply = null, file = null, report = null, docs = [];
 let controller = null, preferred = "", installed = [], version = 0, docVersion = 0, ready = false;
 let privateMode = false, sessionRequest = null;
+let historyRevision = 0, historyConflict = false, savedNotes = new Map(), liveSourcesReply = null;
 let notesReady = false, memorySources = null, hasSavedReport = false;
 const workKeys = {draft:"nolan-assistant.v1.draft", note:"nolan-assistant.v1.note", report:"nolan-assistant.v1.report"};
 function loadWork(key) {
@@ -99,28 +100,85 @@ async function api(url, options) {
     const incident = res.headers.get("x-incident-id");
     const message = typeof data.detail === "string" ? data.detail : "Request failed (" + res.status + ").";
     if (incident) void refreshErrors();
-    throw new Error(message + (incident ? " Incident: " + incident : ""));
+    const error = new Error(message + (incident ? " Incident: " + incident : ""));
+    error.status = res.status;
+    throw error;
   }
   return res;
 }
+const historyWarning = elt("div", "");
+historyWarning.id = "history-conflict";
+historyWarning.hidden = true;
+$("chat-status").after(historyWarning);
+elt("p","History changed in another tab. The saved copy was not overwritten. Download the work in this tab if you want to keep it before reloading.",historyWarning).role = "status";
+const historyActions = elt("div","",historyWarning);
+historyActions.className = "actions";
+const downloadUnsaved = elt("button","Download work in this tab",historyActions);
+downloadUnsaved.id = "download-unsaved-history";
+downloadUnsaved.type = "button";
+downloadUnsaved.onclick = () => {
+  if (privateMode || !historyConflict) return;
+  const recovery = {conversations:chats, draft:$("message").value};
+  const url = URL.createObjectURL(new Blob([JSON.stringify(recovery,null,2)],{type:"application/json"}));
+  const link = document.createElement("a");
+  link.href = url; link.download = "unsaved-chat-recovery.json"; link.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+};
+const reloadHistory = elt("button","Reload saved history",historyActions);
+reloadHistory.id = "reload-history";
+reloadHistory.type = "button";
+reloadHistory.onclick = async () => {
+  if (privateMode || !historyConflict || !confirm("Replace this tab's conversations with the latest saved history? The chat draft stays. Download any unsaved replies first.")) return;
+  reloadHistory.disabled = true;
+  try {
+    const data = await (await api("/api/history")).json();
+    historyRevision = data.revision;
+    chats = data.conversations;
+    active = chats.find((x) => x.id === active?.id) || chats[0] || null;
+    memorySources = null;
+    historyConflict = false;
+    modelChoices(); showMemorySources(); render();
+    status("chat-status","Latest saved history loaded.");
+  } catch (error) { status("chat-status","Could not reload history: " + error.message,true); }
+  finally { reloadHistory.disabled = false; }
+};
 function save() {
-  if (privateMode) return;
-  const payload = JSON.stringify({conversations: chats});
-  saves = saves.catch(() => {}).then(() => api("/api/history", {
-    method: "PUT", headers: {"Content-Type": "application/json"}, body: payload,
-  })).catch((e) => status("chat-status", "History was not saved: " + e.message, true));
+  if (privateMode) return Promise.resolve(false);
+  // Snapshot now, choose the revision only when prior saves in this tab finish.
+  const conversations = JSON.stringify(chats);
+  saves = saves.then(async () => {
+    if (historyConflict) return false;
+    try {
+      const res = await api("/api/history", {
+        method:"PUT", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({revision:historyRevision, conversations:JSON.parse(conversations)}),
+      });
+      historyRevision = (await res.json()).revision;
+      return true;
+    } catch (error) {
+      if (error.status === 409) { historyConflict = true; controls(); }
+      status("chat-status","History was not saved: " + error.message,true);
+      return false;
+    }
+  });
+  return saves;
 }
 function controls() {
   const busy = !!controller;
-  for (const id of ["new", "delete", "history", "refresh", "model", "private-mode"]) $(id).disabled = busy || !ready;
+  const conflict = historyConflict && !privateMode;
+  historyWarning.hidden = !conflict;
+  for (const id of ["new", "history", "refresh", "model", "private-mode"]) $(id).disabled = busy || !ready;
+  $("new").disabled ||= conflict;
+  $("model").disabled ||= conflict;
+  $("private-mode").disabled ||= conflict;
   $("history").disabled ||= privateMode;
   $("use-memory").disabled = busy || privateMode || !notesReady;
   $("memory-panel").hidden = privateMode;
   $("forget-report").disabled = privateMode || !hasSavedReport;
   $("memory-link").hidden = privateMode;
-  $("send").disabled = busy || !ready || !$("model").value;
+  $("send").disabled = busy || conflict || !ready || !$("model").value;
   $("stop").disabled = !busy;
-  $("delete").disabled = busy || !ready || !active;
+  $("delete").disabled = busy || conflict || !ready || !active;
   renderDashboard();
 }
 function modelChoices() {
@@ -139,6 +197,24 @@ function render() {
     p.className = "message " + item.role;
     elt("small", item.role === "user" ? "You" : "Ollama", p);
     elt("div", item.content || "Waiting for the model…", p);
+    const displayedLive = item === liveSourcesReply && memorySources;
+    if (!privateMode && item.role === "assistant" && item.memory_sources?.length && !displayedLive) {
+      const detail = elt("details","",p);
+      detail.className = "memory-sources saved-memory-sources";
+      elt("summary","Saved notes matched: " + item.memory_sources.length,detail);
+      for (const source of item.memory_sources) {
+        const note = savedNotes.get(source.id);
+        const label = "[" + source.citation + "] ";
+        const line = elt("p",label,detail);
+        if (note) {
+          const link = elt("a",note.title,line);
+          link.href = "#note-" + note.id;
+          link.onclick = () => { const card = $("note-" + note.id); if (card) card.open = true; };
+        } else {
+          line.append(notesReady ? "Note was forgotten." : "Saved note unavailable.");
+        }
+      }
+    }
   }
   m.scrollTop = m.scrollHeight;
   if ($("history").dataset.key !== chats.map((x) => x.id + x.title).join("|")) {
@@ -223,18 +299,34 @@ function evidence(query) {
   return found.sort((a, b) => b.score - a.score).slice(0, 6).map(({source, data}) => ({source, data}));
 }
 function reportContext(r) {
-  return {reference: r.reference, rows: r.rows, total: r.total, amount_column: r.amount_column,
-    group_totals: r.group_totals.slice(0, 10), invalid_amounts: r.invalid_amounts,
-    missing_formula: r.missing_formula, cached_formula: r.cached_formula, duplicate_count: r.duplicate_count,
-    duplicate_policy: r.duplicate_policy};
+  const shorten = (s, max) => s?.length > max ? s.slice(0, max - 1) + "…" : s;
+  const data = {
+    reference: shorten(r.reference, 120), data_rows: r.data_rows, rows: r.rows, total: r.total,
+    amount_column: shorten(r.amount_column, 100), group_column: shorten(r.group_column, 100),
+    date_column: shorten(r.date_column, 100), start: r.start, end: r.end,
+    excluded_by_date: r.excluded_by_date, invalid_dates: r.invalid_dates,
+    duplicate_count: r.duplicate_count, duplicate_key: shorten(r.duplicate_key, 100),
+    duplicate_policy: r.duplicate_policy,
+    duplicates_removed: r.duplicate_policy === "keep" ? 0 : r.duplicate_count,
+    numeric_rows: r.numeric_rows, invalid_amounts: r.invalid_amounts,
+    missing_formula: r.missing_formula, cached_formula: r.cached_formula, cell_errors: r.cell_errors,
+    group_totals: [],
+    groups_omitted: (r.groups_omitted || 0) + r.group_totals.length,
+  };
+  for (const [label, total] of r.group_totals.slice(0, 10)) {
+    data.group_totals.push([shorten(label, 160), total]);
+    if (JSON.stringify(data).length > 4200) { data.group_totals.pop(); break; }
+    data.groups_omitted -= 1;
+  }
+  return data;
 }
 $("chat-form").onsubmit = async (ev) => {
   ev.preventDefault();
   const prompt = $("message").value.trim(), model = $("model").value;
-  if (!prompt || !model || controller) return;
-  const before = active?.messages.slice(-19) || [];
+  if (!prompt || !model || controller || (historyConflict && !privateMode)) return;
+  const before = active?.messages.slice(-19).map(({role,content}) => ({role,content})) || [];
   const extra = [];
-  if ($("include-report").checked && report) extra.push("Verified spreadsheet report: " + JSON.stringify(reportContext(report)).slice(0, 4300));
+  if ($("include-report").checked && report) extra.push("Verified spreadsheet report: " + JSON.stringify(reportContext(report)));
   if ($("include-docs").checked) {
     const hits = evidence(prompt);
     extra.push("Local reference snippets: " + JSON.stringify(hits));
@@ -243,6 +335,8 @@ $("chat-form").onsubmit = async (ev) => {
   while (messages.reduce((n, x) => n + x.content.length, 0) > 70000 && messages.length > 1) messages.shift();
   const startedAt = performance.now();
   controller = new AbortController(); reply = {role: "assistant", content: ""};
+  liveSourcesReply = reply;
+  let turnSources = null;
   memorySources = null; showMemorySources(); saveWork("draft",prompt);
   $("message").value = ""; $("include-report").checked = false; $("include-docs").checked = false;
   status("chat-status", "Generating with " + model + "…"); render();
@@ -267,7 +361,8 @@ $("chat-form").onsubmit = async (ev) => {
           throw new Error(part.error + (part.incident ? " Incident: " + part.incident : ""));
         }
         if (Array.isArray(part.memory_sources) && !privateMode) {
-          memorySources = part.memory_sources; showMemorySources();
+          turnSources = part.memory_sources;
+          memorySources = turnSources; showMemorySources();
         }
         if (part.token) { reply.content = (reply.content + part.token).slice(0, 18000); render(); }
         if (part.done) { complete = true; break; }
@@ -279,18 +374,22 @@ $("chat-form").onsubmit = async (ev) => {
       if (!privateMode) { chats.unshift(active); chats = chats.slice(0, 20); }
     }
     active.model = model;
+    if (!privateMode && turnSources?.length) reply.memory_sources = turnSources.map(({id,citation}) => ({id,citation}));
     active.messages = [...active.messages, {role:"user", content:prompt}, reply].slice(-70);
+    reply = null;
     const budget = () => chats.reduce((n, c) => n + c.messages.reduce((sum, msg) => sum + msg.content.length, 0), 0);
     while (!privateMode && budget() > 210000 && chats.length > 1) {
       const at = chats.findLastIndex((x) => x !== active);
       chats.splice(at, 1);
     }
     while (!privateMode && budget() > 210000 && active.messages.length > 2) active.messages.splice(0, 2);
-    save();
+    const saved = await save();
+    if (!privateMode && !saved && !$("message").value) $("message").value = prompt;
     saveWork("draft", $("message").value);
     lastReply = {seconds: ((performance.now() - startedAt) / 1000).toFixed(1), model};
-    status("chat-status", "Reply complete · " + model + (privateMode ? " · Not saved" : ""));
+    if (saved || privateMode) status("chat-status", "Reply complete · " + model + (privateMode ? " · Not saved" : ""));
   } catch (error) {
+    memorySources = null; showMemorySources();
     if (!$("message").value) $("message").value = prompt;
     saveWork("draft", $("message").value);
     status("chat-status", error.name === "AbortError" ? "Stopped. You can edit and resend your draft." : error.message, true);
@@ -436,11 +535,14 @@ async function listNotes() {
   try {
     const payload = await (await api("/api/memory")).json();
     if (current !== memoryListVersion) return;
+    savedNotes = new Map(payload.notes.map((note) => [note.id,note]));
+    if (memorySources?.some((source) => !savedNotes.has(source.id))) { memorySources = null; showMemorySources(); }
     const container = $("memory-list");
     container.replaceChildren();
     for (const note of payload.notes) {
       const card = elt("details","",container);
       card.className = "memory-note";
+      card.id = "note-" + note.id;
       elt("summary",note.title,card);
       elt("pre",note.body,card);
       const drop = elt("button","Forget note",card);
@@ -459,10 +561,12 @@ async function listNotes() {
   } catch(error) {
     if (current !== memoryListVersion) return;
     notesReady = false;
+    savedNotes = new Map();
     status("memory-status", "Saved Memory unavailable: " + error.message,true);
   }
-  controls();
+  render();
 }
+window.addEventListener("focus", () => { if (!privateMode) void listNotes(); });
 $("memory-form").onsubmit = async (ev) => {
   ev.preventDefault();
   if (privateMode) return;
@@ -517,7 +621,9 @@ $("clear-errors").onclick = async () => {
   restoreWork(); void listNotes();
   controls();
   try {
-    chats = (await (await api("/api/history")).json()).conversations;
+    const state = await (await api("/api/history")).json();
+    chats = state.conversations;
+    historyRevision = state.revision;
     active = chats[0] || null;
     ready = true;
   } catch(error) { status("chat-status","Local history unavailable: " + error.message,true); }

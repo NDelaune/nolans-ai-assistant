@@ -163,11 +163,22 @@ def number(value):
     if value is None or isinstance(value, bool):
         return None
     try:
-        s = str(value).strip()
+        if isinstance(value, (int, float)):
+            # Excel stores numeric cells as numbers, not text. Use the shortest
+            # round-trip representation of floats, then expand any exponent.
+            n = Decimal(str(value))
+            if not n.is_finite():
+                return None
+            s = format(n, "f")
+            if "." in s:
+                s = s.rstrip("0").rstrip(".")
+        elif isinstance(value, str):
+            s = value.strip()
+        else:
+            return None
         if not re.fullmatch(r"[+-]?(?:\d{1,15}(?:\.\d{1,10})?|\.\d{1,10})", s):
             return None
-        n = Decimal(s)
-        return n if n.is_finite() else None
+        return Decimal(s)
     except InvalidOperation:
         return None
 
@@ -238,8 +249,18 @@ def analyze(headers, rows, cite, warnings, amount="", group="", date_column="", 
                 numeric += 1
                 if group:
                     value = row[names[group]]
-                    totals[str(value) if value is not None else "(blank)"] += n
-    grouped = sorted(totals.items(), key=lambda entry: (-entry[1], entry[0]))
+                    totals[None if value is None else str(value)] += n
+    # Missing is not a user-entered string. Assign an unused display label
+    # only after grouping, preserving the report's label/value pair format.
+    missing_label = "(missing category)"
+    ordinal = 2
+    while missing_label in totals:
+        missing_label = f"(missing category {ordinal})"
+        ordinal += 1
+    grouped = sorted(
+        ((missing_label if key is None else key, value) for key, value in totals.items()),
+        key=lambda entry: (entry[1].copy_negate(), entry[0]),
+    )
     return {"reference": cite, "rows": len(kept), "data_rows": len(rows), "amount_column": amount,
             "group_column": group, "total": display_number(total) if amount and numeric else None,
             "group_totals": [[k, display_number(v)] for k, v in grouped[:100]],

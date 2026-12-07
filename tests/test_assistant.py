@@ -2,10 +2,14 @@ import hashlib
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import date
 from pathlib import Path
+from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -175,7 +179,7 @@ class AppTests(unittest.TestCase):
         self.assertNotIn("memory_sources",response.text)
         self.assertNotIn("KEEP_THIS_LOCAL",json.loads(self.calls[-1].content)["messages"][-1]["content"])
         self.assertEqual(len(self.client.get("/api/memory").json()["notes"]),1)
-        self.assertEqual(self.client.get("/api/history").json(),{"conversations":[]})
+        self.assertEqual(self.client.get("/api/history").json(),{"revision":0,"conversations":[]})
 
     def test_memory_uses_literal_search_and_validates_input(self):
         self.assertEqual(self.client.post("/api/memory",json={"title":" ", "body":"note"}).status_code,422)
@@ -215,12 +219,54 @@ class AppTests(unittest.TestCase):
         self.assertNotIn("done",lines[-1])
 
     def test_history_survives_new_app_and_deletes(self):
-        history = {"conversations":[{"id":"test-id-001","title":"Sample","model":"custom:local","messages":self.chat()["messages"]}]}
-        self.assertEqual(self.client.put("/api/history",json=history).status_code,200)
+        history = {"revision":0,"conversations":[{"id":"test-id-001","title":"Sample","model":"custom:local","messages":self.chat()["messages"]}]}
+        self.assertEqual(self.client.put("/api/history",json=history).json(),{"saved":True,"revision":1})
         client = local_client(create_app(self.tmp.name))
-        self.assertEqual(client.get("/api/history").json(),history)
-        self.assertEqual(client.put("/api/history",json={"conversations":[]}).status_code,200)
-        self.assertEqual(self.client.get("/api/history").json(),{"conversations":[]})
+        self.assertEqual(client.get("/api/history").json(),{**history,"revision":1})
+        self.assertEqual(client.put("/api/history",json={"revision":1,"conversations":[]}).status_code,200)
+        self.assertEqual(self.client.get("/api/history").json(),{"revision":2,"conversations":[]})
+        stale = self.client.put("/api/history",json={**history,"revision":1})
+        self.assertEqual(stale.status_code,409)
+        self.assertIn("another tab",stale.json()["detail"])
+        self.assertEqual(self.client.get("/api/history").json(),{"revision":2,"conversations":[]})
+        self.assertEqual(self.client.get("/api/diagnostics").json()["events"][0]["code"],"HISTORY_CONFLICT")
+        self.assertEqual(self.client.put("/api/history",json={"conversations":[]}).status_code,422)
+
+    def test_concurrent_tabs_allow_exactly_one_writer(self):
+        barrier = Barrier(2)
+        clients = [self.client, local_client(create_app(self.tmp.name))]
+
+        def write(index):
+            client = clients[index]
+            revision = client.get("/api/history").json()["revision"]
+            barrier.wait(timeout=5)
+            item = {"id":f"parallel-{index}","title":f"Writer {index}","model":"custom:local","messages":[]}
+            response = client.put("/api/history",json={"revision":revision,"conversations":[item]})
+            return response.status_code, item
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(write, (0, 1)))
+        self.assertEqual(sorted(status for status, _ in results),[200,409])
+        winner = next(item for status, item in results if status == 200)
+        self.assertEqual(self.client.get("/api/history").json(),{"revision":1,"conversations":[winner]})
+
+    def test_history_upgrades_legacy_document_and_stores_only_memory_reference(self):
+        note = self.client.post("/api/memory",json={"title":"Synthetic source","body":"DO_NOT_COPY_THIS_NOTE"}).json()
+        item = {"id":"legacy-test","title":"Legacy Chat","model":"custom:local","messages":self.chat()["messages"]}
+        with closing(sqlite3.connect(Path(self.tmp.name) / "history.sqlite3")) as conn, conn:
+            conn.execute("CREATE TABLE history (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL)")
+            conn.execute("INSERT INTO history(id,document) VALUES(1,?)",(json.dumps({"conversations":[item]}),))
+        state = self.client.get("/api/history").json()
+        self.assertEqual(state,{"revision":0,"conversations":[item]})
+        reference = {"id":note["id"],"citation":"M1","title":note["title"],"excerpt":note["body"]}
+        state["conversations"][0]["messages"].append({"role":"assistant","content":"See [M1].","memory_sources":[reference]})
+        self.assertEqual(self.client.put("/api/history",json=state).status_code,200)
+        self.assertEqual(self.client.delete("/api/memory/" + note["id"]).status_code,200)
+        recovered = local_client(create_app(self.tmp.name)).get("/api/history")
+        self.assertEqual(recovered.json()["conversations"][0]["messages"][-1]["memory_sources"],
+                         [{"id":note["id"],"citation":"M1"}])
+        self.assertNotIn(note["body"],recovered.text)
+        self.assertNotIn(note["title"],recovered.text)
 
     def test_excel_multi_sheet_preview_and_range(self):
         data = fixture()

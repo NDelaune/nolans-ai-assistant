@@ -15,7 +15,7 @@ ACTIONS = {
 EVENT_CODES = frozenset({
     "OLLAMA_UNAVAILABLE", "MODEL_NOT_AVAILABLE", "REPLY_ALREADY_RUNNING",
     "OLLAMA_GENERATION_FAILED", "CHAT_STREAM_INCOMPLETE", "OLLAMA_STREAM_LOST",
-    "SPREADSHEET_INVALID", "HISTORY_ERROR", "REQUEST_TOO_LARGE",
+    "SPREADSHEET_INVALID", "HISTORY_ERROR", "HISTORY_CONFLICT", "REQUEST_TOO_LARGE",
     "INVALID_REQUEST", "LOCAL_INTERNAL_ERROR", "ATTACHMENT_BLOCKED", "FILE_SCAN_UNAVAILABLE",
 })
 
@@ -34,7 +34,8 @@ class Diagnostics:
             "operation": operation,
             "code": code,
             "status": status,
-            "next_step": ACTIONS[operation],
+            "next_step": ("Keep any unsaved work, then reload saved history."
+                          if code == "HISTORY_CONFLICT" else ACTIONS[operation]),
         }
         with self.lock:
             self.events.appendleft(event)

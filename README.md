@@ -26,7 +26,7 @@ The app prefers `qwen3.8:27b` if installed. Otherwise choose any listed local mo
 
 ## Saved Memory and autosave
 
-- **Remember a note:** in **Saved Memory**, enter a title and short note, then select **Save note**. In a regular conversation, leave **Use saved memory in this message** checked. The assistant searches the notes locally, gives Ollama short relevant excerpts, and shows the source labels below the conversation. You can turn this off for any message or use **Forget note** to remove a note from future searches. Forgetting a note does not remove earlier answers that quoted it.
+- **Remember a note:** in **Saved Memory**, enter a title and short note, then select **Save note**. In a regular conversation, leave **Use saved memory in this message** checked. The assistant searches the notes locally, gives Ollama short relevant excerpts, and shows the source labels below the conversation. Saved replies also keep note links, not copies of note excerpts. Reopen the conversation to see the sources that are still available. You can turn this off for any message or use **Forget note** to remove a note from future searches. Forgetting a note does not remove earlier answers that quoted it.
 - **How retrieval works:** this is local keyword-based retrieval augmented generation (RAG), using SQLite full-text search. It does not train or update the model, use a vector service, or learn automatically from your chats and files. Up to four matches are sent per turn. Use specific terms from the note when asking about it. Notes are stored in `memory.sqlite3` alongside local chat history; it is not encrypted storage.
 - **Autosave:** ordinary completed chats and saved notes are stored on your PC. The draft chat message, draft note, and latest completed spreadsheet report are also kept in the same browser and restored when you reload at the same local address. This does not retain the original workbook, restore a reply that was stopped, copy data to the cloud, or replace backups. **Clear saved report** removes the browser copy, not downloaded files. Clearing browser site data removes drafts and the saved report.
 - **Private Chat:** the app neither retrieves saved notes nor autosaves new work in private mode. Starting it does not erase your existing saved history or normal drafts.
@@ -51,7 +51,7 @@ An error message includes an incident ID when the app records it. In **Diagnosti
 
 The workbook limit is 6 MiB and the selected area must fit within the first 64 columns and 10,000 rows. This version supports .xlsx and UTF-8 CSV, not .xls or macro-enabled files. Numeric text should use a decimal point without currency symbols or grouping separators. Blank or unrecognized amounts are flagged and excluded. A group summary contains up to 100 groups. Chat stores the last 20 conversations subject to a local size limit. Reference files and uploaded workbooks themselves are not retained. Conversation text can still contain data the user includes or the model quotes.
 
-History is under `%LOCALAPPDATA%\NolansAIAssistant\history.sqlite3` on Windows; use **Delete Chat** to remove a conversation from displayed history. The UI and Ollama endpoints are local only. Use one browser tab for editing history; it is not a shared account service. Model weights, workbooks, databases, and credentials do not belong in this repo.
+History is under `%LOCALAPPDATA%\NolansAIAssistant\history.sqlite3` on Windows; use **Delete Chat** to remove a conversation from displayed history. The UI and Ollama endpoints are local only. If another tab saves first, this tab cannot overwrite its history. Download any unsaved work before reloading the saved history. Chat history is not a shared account service. Model weights, workbooks, databases, and credentials do not belong in this repo.
 
 ## Try a sample workbook
 
@@ -67,6 +67,12 @@ After running the launcher once:
 
     .\.venv\Scripts\python.exe -m unittest discover -s tests -v
     node --check assistant_app/static/app.js
+
+The automated browser check uses synthetic data and a fake Ollama response; it does not need an installed model or Defender. Run it with Playwright and a Chromium browser installed:
+
+    python -m pip install playwright==1.65.3
+    python -m playwright install chromium
+    python -m tests.browser_ci
 
 For a real Ollama test, set `$env:NOLAN_LIVE_MODEL = "qwen3.8:27b"` in PowerShell before running the suite. For the optional Windows Edge browser smoke:
 
