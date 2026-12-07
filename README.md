@@ -2,6 +2,8 @@
 
 A Windows-first browser workspace for chatting with your installed Ollama models and checking Excel or CSV data. Chat, files, and calculations stay on your PC. Developed separately from Perseverance.
 
+**New here?** Follow the [first-run Windows tutorial](TUTORIAL.md) for installation, your first chat, and a sample Excel report.
+
 ## Start on Windows
 
 1. Install [Ollama](https://ollama.com/download) and [Python 3.11 or newer](https://www.python.org/downloads/). Start Ollama with at least one local model installed.

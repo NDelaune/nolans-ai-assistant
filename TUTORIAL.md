@@ -1,0 +1,75 @@
+# First run: chat and analyze an Excel file
+
+This Windows walkthrough ends with a live Ollama reply and a workbook report you can check against a known total. The sample uses made-up expenses, so you do not need to use a personal spreadsheet.
+
+## 1. Install the prerequisites
+
+- Install [Python 3.11 or newer](https://www.python.org/downloads/windows/) and make sure the Windows Python launcher is available. Open PowerShell and run `py -3 --version` to check.
+- Install and open [Ollama for Windows](https://ollama.com/download). In PowerShell, run `ollama list`. If it lists a local model you already use, keep it. If the list is empty, one option is:
+
+```powershell
+ollama pull qwen2.5:7b
+```
+
+Downloading a model requires internet access and disk space. The assistant app itself does not pull models or fall back to cloud chat.
+
+## 2. Download and open the assistant
+
+1. Open the [GitHub repository](https://github.com/NDelaune/nolans-ai-assistant). Select **Code → Download ZIP**, then right-click the ZIP in File Explorer and choose **Extract All**. Do not run the app from inside the ZIP.
+2. Open the extracted folder that contains `start.cmd`. Double-click **start.cmd**. The first launch installs the Python packages into a virtual environment inside this folder. This requires internet access the first time.
+3. When the browser opens, look for **Nolan's AI Assistant** and an **Ollama connected** badge. If no tab opens, visit [http://127.0.0.1:8765/](http://127.0.0.1:8765/) on the same PC. Leave the terminal window open while using the app.
+
+To run it from a terminal instead, type `powershell` in File Explorer's address bar while the extracted folder is open. Press Enter, then run:
+
+```powershell
+.\start.cmd
+```
+
+## 3. Send your first chat message
+
+1. In **Conversation**, pick an installed **Local model**. The **Active model** card on the dashboard shows which one is selected.
+2. Type a short message such as `Explain in one sentence what a spreadsheet subtotal is.` Select **Send**. You should see the reply appear as Ollama produces it.
+3. Use **Stop** to cancel a reply and recover the draft. Use **New chat** to start fresh, **History** to reopen a saved conversation, or **Delete chat** to remove one from the local history. Ollama must be running for chat, but Excel and CSV calculations do not need a model.
+
+## 4. Analyze the sample Excel workbook
+
+Keep the app running. Open a **second** PowerShell window in the extracted project folder, then run:
+
+```powershell
+.\.venv\Scripts\python.exe examples/make_sample.py
+```
+
+The command creates `sample-expenses.xlsx` in that folder. If the file already exists, use the existing copy or rename it before rerunning the generator. It will not overwrite an existing file.
+
+1. In **Excel & CSV**, choose `sample-expenses.xlsx` under **Workbook**. Choose the **Expenses** worksheet, keep **Header row** at `1`, and leave **Cell range** blank.
+2. Select **Preview worksheet**. Check that the headers are **ID**, **Category**, **Amount**, and **Date**.
+3. In **Report settings**, set **Amount** to **Amount**, **Group by** to **Category**, **Duplicate key** to **ID**, and **Duplicates** to **Keep first**. Leave the date filters blank for this demo. Select **Analyze worksheet**.
+4. Compare the result with the expected values:
+
+   | Check | Expected |
+   | --- | ---: |
+   | Total | 26.00 |
+   | Food | 17.70 |
+   | Office | 8.30 |
+   | Included rows | 3 of 4 |
+
+   You should also see one repeated row and a source range of `Expenses!A1:D5`. The dashboard's **Latest report** should show `26.00`.
+
+5. To get a plain-language explanation, go back to **Conversation**, check **Include the spreadsheet result in this message**, and ask: `Which category was highest, and what was the verified total?` The checkbox attaches the calculated summary to that message. Check the answer against the displayed report; the model should explain the numbers, not recalculate them.
+6. To save a separate report, select **Review and download report**, then confirm. Your browser downloads a JSON report; it does not replace the Excel file.
+
+For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The selected header row needs unique, nonblank column names. For precise totals, use numeric amounts or decimal-point values without currency symbols. Start with **Keep and flag** if you are not sure which rows should count as duplicates. Excel formulas are not recalculated; cached values may be stale and missing values are reported.
+
+## 5. Troubleshoot or shut down
+
+| What you see | What to try |
+| --- | --- |
+| **Ollama unavailable** or no models | Open Ollama, run `ollama list`, and select **Refresh models** in the assistant. |
+| `py` not recognized | Install Python with the Windows launcher. Open a new terminal and check `py -3 --version`. |
+| Browser cannot connect | Check that the launcher window is still open. If it says the port is busy, check whether the assistant is already running at [localhost:8765](http://127.0.0.1:8765/). |
+| **Preview worksheet** reports a header or range problem | Confirm the worksheet and header row. For a smaller selection, use a range like `A1:F200`. Supported inputs are `.xlsx` and UTF-8 CSV. |
+| An error has an incident ID | Scroll to **Diagnostics** and look for the matching ID and next step. You can **Download error report** if needed. It does not include prompts, filenames, or workbook cells and is not sent automatically. |
+
+To shut down the assistant, press **Ctrl+C** in the terminal that launched it. Your saved chats stay on your PC. An open report and the in-memory diagnostic list do not carry over to a new launcher session.
+
+[Back to the project README](README.md)
