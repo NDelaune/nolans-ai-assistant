@@ -17,8 +17,10 @@ from pydantic import BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import sql_analyzer
+from .audit import AuditLog
 from .diagnostics import Diagnostics
 from .file_safety import DefenderScanner, ScanBlocked, ScanUnavailable, checked_suffix
+from .local_auth import COOKIE, AuthError, LocalAuth
 from .memory import Memory, MemoryLimit
 from .sheets import MAX_BYTES, analyze, inspect, read_table
 
@@ -115,6 +117,8 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None, scanner=None):
               (Path(os.getenv("LOCALAPPDATA") or Path.home()) / "NolansAIAssistant")) / "history.sqlite3"
     lock = asyncio.Lock()
     memory = Memory(db.with_name("memory.sqlite3"))
+    auth = LocalAuth(db.with_name("login.sqlite3"))
+    audit = AuditLog(db.with_name("activity.log"))
     diagnostics = Diagnostics()
     scanner = DefenderScanner() if scanner is None else scanner
     request_token = secrets.token_urlsafe(32).encode('ascii')
@@ -174,16 +178,29 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None, scanner=None):
             if not secrets.compare_digest(supplied.encode("utf-8"), request_token):
                 return JSONResponse({"detail": "Local session not recognized. Reload the assistant and try again."}, 403,
                                     headers={"Cache-Control": "no-store"})
+            if path not in {"/api/login/setup", "/api/login/unlock"} and not auth.check(
+                request.cookies.get(COOKIE), touch=path != "/api/login/lock"
+            ):
+                return JSONResponse({"detail": "The workspace is locked. Sign in to continue."}, 401,
+                                    headers={"Cache-Control": "no-store"})
         operation = "memory" if path == "/api/memory" or path.startswith("/api/memory/") else operations.get(path)
         header = request.headers.get("content-length")
-        if (path, request.method) in {("/api/chat", "POST"), ("/api/history", "PUT"), ("/api/memory", "POST"), ("/api/sql/draft", "POST")}:
+        credentials_post = request.method == "POST" and path in {"/api/login/setup", "/api/login/unlock"}
+        if credentials_post or (path, request.method) in {
+            ("/api/chat", "POST"), ("/api/history", "PUT"), ("/api/memory", "POST"), ("/api/sql/draft", "POST")
+        }:
             media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
             if media_type != "application/json":
                 response = JSONResponse({"detail": "Expected an application/json request."}, 415)
-                response.headers["X-Incident-ID"] = diagnostics.add(operation, "INVALID_REQUEST", 415)
+                if operation:
+                    response.headers["X-Incident-ID"] = diagnostics.add(operation, "INVALID_REQUEST", 415)
                 return response
         if request.method in {"POST", "PUT", "PATCH"}:
-            limit = MAX_BYTES if path.startswith("/api/spreadsheet/") or path in {"/api/sql/schema", "/api/sql/query"} else 1024 * 1024
+            limit = 1024 * 1024
+            if path.startswith("/api/spreadsheet/") or path in {"/api/sql/schema", "/api/sql/query"}:
+                limit = MAX_BYTES
+            elif credentials_post:
+                limit = 4096
             if not header or not header.isdecimal():
                 return JSONResponse({"detail": "This request needs a content length."}, 411)
             if int(header) > limit:
@@ -201,6 +218,8 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None, scanner=None):
             response.headers["X-Incident-ID"] = diagnostics.add(
                 operation, fault_code(operation, response.status_code, path), response.status_code
             )
+        if request.method in {"POST", "PUT", "DELETE"}:
+            await asyncio.to_thread(audit.record, request.method, path, response.status_code)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -211,8 +230,13 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None, scanner=None):
         return response
 
     @app.get("/")
-    def index():
-        return FileResponse(STATIC / "index.html", media_type="text/html")
+    def index(request: Request):
+        view = "index.html" if auth.check(request.cookies.get(COOKIE)) else "login.html"
+        return FileResponse(STATIC / view, media_type="text/html")
+
+    @app.get("/login.js")
+    def login_javascript():
+        return FileResponse(STATIC / "login.js", media_type="application/javascript")
 
     @app.get("/app.js")
     def javascript():
@@ -221,6 +245,13 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None, scanner=None):
     @app.get("/app.css")
     def stylesheet():
         return FileResponse(STATIC / "app.css", media_type="text/css")
+
+    @app.get("/api/audit")
+    def owner_activity():
+        try:
+            return audit.recent()
+        except OSError as exc:
+            raise HTTPException(503, "Could not read the local activity log.") from exc
 
     @app.get("/api/diagnostics")
     def recent_errors():
@@ -232,9 +263,52 @@ def create_app(data_dir=None, ollama=OLLAMA, transport=None, scanner=None):
         return {"cleared": True}
 
     @app.get("/api/session")
-    def session():
-        # A same-origin UI reads this once. It is not a login or protection from local processes.
-        return {"token": request_token.decode("ascii")}
+    def session(request: Request):
+        return {"token": request_token.decode("ascii"),
+                "unlocked": auth.check(request.cookies.get(COOKIE)),
+                "setup_required": not auth.configured()}
+
+    @app.post("/api/login/setup")
+    @app.post("/api/login/unlock")
+    async def login(request: Request):
+        enrolling = request.url.path.endswith("/setup")
+        raw = bytearray()
+        try:
+            async for chunk in request.stream():
+                if len(raw) + len(chunk) > 4096:
+                    raise ValueError
+                raw.extend(chunk)
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                raise ValueError
+            username, password = data.get("username"), data.get("password")
+            if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,40}", username):
+                raise ValueError
+            if not isinstance(password, str) or not 1 <= len(password) <= 128:
+                raise ValueError
+            password.encode("utf-8")
+        except (ValueError, UnicodeError) as exc:
+            raise HTTPException(422, "Enter a valid username and password.") from exc
+        if enrolling and (len(password) < 15 or not password.strip()):
+            raise HTTPException(422, "Choose a passphrase of at least 15 characters.")
+        try:
+            token = await asyncio.to_thread(auth.enter, username.casefold(), password, enrolling,
+                                            request.cookies.get(COOKIE))
+        except AuthError as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            raise HTTPException(503, "Local login storage is unavailable. Check disk access and restart the assistant.") from exc
+        response = JSONResponse({"unlocked": True})
+        # This app serves only loopback HTTP, not an HTTPS network endpoint.
+        response.set_cookie(COOKIE, token, httponly=True, samesite="strict", path="/")
+        return response
+
+    @app.post("/api/login/lock")
+    def lock_workspace(request: Request):
+        auth.lock(request.cookies.get(COOKIE))
+        response = JSONResponse({"unlocked": False})
+        response.delete_cookie(COOKIE, httponly=True, samesite="strict", path="/")
+        return response
 
     @app.get("/api/health")
     def health():

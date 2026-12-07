@@ -17,7 +17,7 @@ Downloading a model requires internet access and disk space. The assistant app i
 
 1. Open the [GitHub repository](https://github.com/NDelaune/nolans-ai-assistant). Select **Code → Download ZIP**, then right-click the ZIP in File Explorer and choose **Extract All**. Do not run the app from inside the ZIP.
 2. Open the extracted folder that contains `start.cmd`. Double-click **start.cmd**. The first launch installs the Python packages into a virtual environment inside this folder. Internet access is needed on the first launch and when an update requires packages that aren't available locally. The launcher checks for dependency changes automatically.
-3. When the browser opens, look for **Nolan's AI Assistant** and an **Ollama connected** badge. If no tab opens, visit [http://127.0.0.1:8765/](http://127.0.0.1:8765/) on the same PC. Leave the terminal window open while using the app.
+3. When the browser opens, choose a username and a unique passphrase of at least 15 characters. Store it somewhere safe: there is no in-app password recovery. On subsequent visits, sign in to unlock the workspace. Once signed in, look for **Nolan's AI Assistant** and an **Ollama connected** badge. If no tab opens, visit [http://127.0.0.1:8765/](http://127.0.0.1:8765/) on the same PC. Leave the terminal window open while using the app.
 
 To run it from a terminal instead, type `powershell` in File Explorer's address bar while the extracted folder is open. Press Enter, then run:
 
@@ -85,6 +85,10 @@ ORDER BY total_cents DESC, region;
 ```
 
 This version supports standalone SQLite files only, not live PostgreSQL, MySQL, or SQL Server databases.
+
+## Lock the workspace and review activity
+
+Select **Lock workspace** when stepping away. Open **Activity log → Show recent activity** while signed in to see sign-in attempts and major actions. The file is kept on the PC, without passwords or work contents. Make sure Windows itself is locked when you step away: the app login does not encrypt your saved files.
 
 ## Troubleshoot or shut down
 

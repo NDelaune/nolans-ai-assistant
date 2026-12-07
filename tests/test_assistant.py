@@ -20,11 +20,12 @@ from openpyxl import Workbook
 
 from assistant_app.file_safety import DefenderScanner, ScanBlocked, ScanUnavailable
 from assistant_app.server import create_app
+from tests.login_helpers import open_session
 
 ORIGIN = "http://127.0.0.1:8765"
 def local_client(app):
     client = TestClient(app, base_url=ORIGIN)
-    client.headers["X-Local-Request"] = client.get("/api/session").json()["token"]
+    client.headers.update(open_session(client))
     return client
 
 

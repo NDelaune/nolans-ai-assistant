@@ -14,6 +14,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from assistant_app.server import create_app
 from examples.make_sample_sqlite import create as create_sales
+from .login_helpers import unlock_browser
 
 
 def main():
@@ -54,7 +55,10 @@ def main():
                 errors = []
                 for tab in (page, stale):
                     tab.on("pageerror", lambda error: errors.append(str(error)))
-                    tab.goto(base)
+                page.goto(base)
+                unlock_browser(page, expect, setup=True)
+                stale.goto(base)
+                for tab in (page, stale):
                     expect(tab.locator("#model")).to_have_value("fixture:local")
                     expect(tab.locator("#dash-chats")).to_have_text("0")
 
@@ -149,6 +153,15 @@ def main():
                 expect(page.locator("#sql-results tbody tr").nth(0)).to_have_text("West5000")
                 expect(page.locator("#sql-results tbody tr").nth(1)).to_have_text("East4000")
                 assert len(executed) == 1
+                page.locator("#audit-refresh").click()
+                expect(page.locator("#audit-events")).to_contain_text("sqlite query")
+                expect(page.locator("#audit-events")).to_contain_text("login setup")
+                page.once("dialog",lambda dialog: dialog.accept())
+                page.locator("#lock-workspace").click()
+                expect(page.locator("#login-title")).to_have_text("Workspace locked")
+                expect(stale.locator("#login-title")).to_have_text("Workspace locked")
+                unlock_browser(page, expect)
+                expect(page.locator(".message.assistant")).to_contain_text("BROWSER_OK")
                 assert not errors, errors
                 browser.close()
                 print("Browser checks passed: filtered report handoff, history reload, stale-tab rejection, note references, and SQLite draft review.")

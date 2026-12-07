@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nolan's AI Assistant</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script></head>
-<body><header class="mast"><div><p class="eyebrow">LOCAL WORKSPACE</p><h1>Nolan's AI Assistant</h1></div><span class="badge" id="connection" role="status">Checking Ollama</span></header>
+<body><header class="mast"><div><p class="eyebrow">LOCAL WORKSPACE</p><h1>Nolan's AI Assistant</h1></div><div class="actions"><span class="badge" id="connection" role="status">Checking Ollama</span><button id="lock-workspace" type="button">Lock workspace</button></div></header>
 <section class="overview" aria-labelledby="overview-title">
 <div><p class="eyebrow">WORKSPACE OVERVIEW</p><h2 id="overview-title">Dashboard</h2><a href="#sql-work">Open SQLite analyzer</a></div>
 <div class="metric-grid">
@@ -65,4 +65,9 @@
 <p>Recent errors from this app session. Reports contain only incident codes, times, and suggested next steps, not chat text or workbook data.</p>
 <p class="status" id="diagnostics-status" role="status"></p><div id="diagnostics-list" class="scroll"></div>
 <div class="actions"><button id="refresh-errors">Refresh errors</button><button id="download-errors" disabled>Download error report</button><button id="clear-errors" disabled>Clear errors</button></div>
-</div></section><footer>Local by design. The app does not publish your data or use a cloud model.</footer></body></html>
+</div></section>
+<section class="overview diagnostics" aria-labelledby="audit-title"><div class="panel">
+<div class="head"><div><p class="eyebrow">WORKSPACE OWNER</p><h2 id="audit-title">Activity log</h2></div><span class="badge">Stored on this PC</span></div>
+<p>Sign-ins and key app actions. The log leaves out passwords, usernames, prompts, SQL, and file or note contents.</p>
+<button type="button" id="audit-refresh">Show recent activity</button><p class="status" id="audit-status" role="status"></p>
+<div class="scroll" id="audit-events"></div></div></section><footer>Local by design. The app does not publish your data or use a cloud model.</footer></body></html>

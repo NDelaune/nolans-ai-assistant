@@ -11,6 +11,7 @@ import httpx
 from playwright.sync_api import expect, sync_playwright
 
 from examples.make_sample_sqlite import create as make_sqlite
+from .login_helpers import unlock_browser
 from .test_assistant import fixture
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,6 +49,7 @@ def main():
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 page.goto(base)
+                unlock_browser(page, expect, setup=True)
                 expect(page.get_by_role("heading",name="Nolan's AI Assistant")).to_be_visible()
                 expect(page.locator("#connection")).to_contain_text("Ollama connected",timeout=12000)
                 expect(page.locator("#model")).to_have_value("qwen3.8:27b")
@@ -119,14 +121,26 @@ def main():
                 expect(page.locator(".message.assistant")).to_contain_text("BROWSER_OK")
                 expect(page.locator("#dash-chats")).to_have_text("1")
                 page.locator("#new").click()
-                page.route("**/api/chat", lambda route: None)
+                # Keep the cancellation fixture in the browser: unroute() can
+                # otherwise release a parked request to the real Ollama server.
+                page.evaluate("""() => {
+                    const fetchOriginal = window.fetch;
+                    window.fetch = (url, options) => {
+                        if (url === "/api/chat" && JSON.parse(options.body).memory_query === "Cancel this request") {
+                            return new Promise((_, reject) => {
+                                if (options.signal.aborted) reject(new DOMException("Stopped", "AbortError"));
+                                else options.signal.addEventListener("abort", () => reject(new DOMException("Stopped", "AbortError")), {once:true});
+                            });
+                        }
+                        return fetchOriginal(url, options);
+                    };
+                }""")
                 page.locator("#message").fill("Cancel this request")
                 page.locator("#send").click()
                 expect(page.locator("#stop")).to_be_enabled()
                 page.locator("#stop").click()
                 expect(page.locator("#chat-status")).to_contain_text("Stopped")
                 expect(page.locator("#message")).to_have_value("Cancel this request")
-                page.unroute("**/api/chat")
                 page.locator("#history").select_option(label="Reply with exactly: BROWSER_OK")
                 page.once("dialog",lambda d:d.accept())
                 page.locator("#delete").click()

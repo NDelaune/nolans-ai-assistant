@@ -97,6 +97,7 @@ async function api(url, options) {
   if (!res.ok) {
     let data;
     try { data = await res.json(); } catch { data = {}; }
+    if (res.status === 401 || (res.status === 403 && data.detail?.startsWith?.("Local session not recognized."))) returnToLogin();
     const incident = res.headers.get("x-incident-id");
     const message = typeof data.detail === "string" ? data.detail : "Request failed (" + res.status + ").";
     if (incident) void refreshErrors();
@@ -705,6 +706,59 @@ $("sql-run-form").onsubmit = async (event) => {
   }
 };
 
+
+const lockChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("nolan.workspace.lock") : null;
+let locking = false;
+function returnToLogin() {
+  if (locking) return;
+  locking = true;
+  controller?.abort();
+  document.body.hidden = true;
+  location.reload();
+}
+if (lockChannel) lockChannel.onmessage = () => { void checkLock(); };
+async function checkLock() {
+  if (locking) return;
+  try {
+    const response = await fetch("/api/session",{cache:"no-store",mode:"same-origin"});
+    if (!response.ok || !(await response.json()).unlocked) returnToLogin();
+  } catch {
+    returnToLogin();
+  }
+}
+window.addEventListener("focus", checkLock);
+window.addEventListener("pageshow", (event) => { if (event.persisted) void checkLock(); });
+setInterval(checkLock, 30000);
+$("lock-workspace").onclick = async () => {
+  if ((controller || (privateMode && active) || sqlFile || historyConflict) &&
+      !confirm("Lock and close this workspace? Private chat, unsaved replies, and temporary SQL work will be cleared.")) return;
+  const button = $("lock-workspace");
+  button.disabled = true;
+  try {
+    await api("/api/login/lock",{method:"POST",body:""});
+    lockChannel?.postMessage("locked");
+    returnToLogin();
+  } catch (error) {
+    if (!locking) {
+      button.disabled = false;
+      status("chat-status","Could not lock: " + error.message,true);
+    }
+  }
+};
+
+$("audit-refresh").onclick = async () => {
+  try {
+    const report = await (await api("/api/audit")).json();
+    const target = $("audit-events");
+    target.replaceChildren();
+    if (report.events.length) renderTable(target, ["UTC time","Action","Result","HTTP"],
+      report.events.map(e => [e.time_utc,e.action.replaceAll("_"," "),e.result.replaceAll("_"," "),e.status]));
+    status("audit-status", report.write_failed ? "Some activity could not be written to disk." :
+      report.events.length + " recent event(s).", report.write_failed);
+  } catch (error) {
+    if (!locking) status("audit-status",error.message,true);
+  }
+};
 let diagnosticSnapshot = null;
 let diagnosticRequest = 0;
 async function refreshErrors() {

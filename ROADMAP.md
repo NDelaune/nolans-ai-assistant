@@ -10,7 +10,7 @@ The [README](README.md) is the guide to what ships today. This page separates th
 | Spreadsheets | Read-only Excel and CSV preview, exact decimal totals, grouping, date and duplicate filters, source ranges, and a confirmed JSON report download. |
 | SQLite | Select a standalone reporting snapshot. Browse tables, write or draft SQLite SQL, review it, and run a bounded read-only query. No live database connections. |
 | Context and memory | Opt-in workbook summaries and selected text snippets, local keyword search over saved notes, and note links on saved replies. No folder indexing or automatic learning. |
-| Windows experience | Dashboard, diagnostics, local autosave, dependency-aware launcher, and required Defender scans for selected files. |
+| Windows experience | Dashboard, diagnostics, local autosave, dependency-aware launcher, required Defender scans for selected files, and a local owner login with a rolling activity log. |
 
 See the [first-run tutorial](TUTORIAL.md) for steps and synthetic examples. The app binds to localhost and uses locally installed Ollama models; it does not run shell commands or execute generated SQL automatically.
 

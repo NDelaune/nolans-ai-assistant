@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from assistant_app.file_safety import ScanBlocked
 from assistant_app.server import create_app
 from examples.make_sample_sqlite import create
+from tests.login_helpers import open_session
 
 
 class SqlAnalyzerTests(unittest.TestCase):
@@ -41,7 +42,7 @@ class SqlAnalyzerTests(unittest.TestCase):
 
     def authenticate(self, app):
         client = self.enterContext(TestClient(app, base_url="http://127.0.0.1"))
-        return client, {"X-Local-Request": client.get("/api/session").json()["token"]}
+        return client, open_session(client)
 
     def schema(self, data=None):
         return self.client.post("/api/sql/schema?suffix=.sqlite3", headers=self.headers,

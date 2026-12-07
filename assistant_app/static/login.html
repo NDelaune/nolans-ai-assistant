@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unlock | Nolan's AI Assistant</title><link rel="stylesheet" href="/app.css"><script src="/login.js" defer></script></head>
+<body><header class="mast"><div><p class="eyebrow">LOCAL WORKSPACE</p><h1>Nolan's AI Assistant</h1></div></header>
+<main class="overview login-shell"><section class="panel" aria-labelledby="login-title">
+<p class="eyebrow">LOCAL LOGIN</p><h2 id="login-title">Workspace locked</h2>
+<p id="login-explainer">Sign in to open saved chats, notes, and analysis tools on this PC.</p>
+<form id="login-form">
+<label>Username <input id="login-user" autocomplete="username" required pattern="[a-zA-Z0-9_.\-]{1,40}" maxlength="40"></label>
+<label>Password <input id="login-password" type="password" autocomplete="current-password" required maxlength="128"></label>
+<div id="login-confirm-row" hidden><label>Confirm password <input id="login-confirm" type="password" autocomplete="new-password" maxlength="128"></label></div>
+<button class="primary" id="login-submit" type="submit" disabled>Unlock workspace</button>
+</form>
+<p class="status" id="login-status" role="status"></p>
+<p>One login for this workspace. Use a unique passphrase and keep it somewhere safe. There is no online password reset.</p>
+</section></main></body></html>

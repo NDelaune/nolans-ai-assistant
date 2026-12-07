@@ -13,6 +13,8 @@ A Windows-first local workspace for Ollama chat, Excel/CSV reports, and read-onl
 
 3. The launcher installs dependencies into a project-local virtual environment on first run and refreshes them when requirements change. The app opens [http://127.0.0.1:8765](http://127.0.0.1:8765). Leave the command window open while using it; press Ctrl+C there to stop it.
 
+4. On first launch, create a username and a unique passphrase of at least 15 characters. Use that login thereafter. Existing saved work stays in place. **Lock workspace** signs out the current browser; sessions also expire after 20 minutes without a protected app request or when the launcher stops.
+
 The app prefers `qwen3.8:27b` if installed. Otherwise choose any listed local model. Register custom models in Ollama first using the [Ollama import guide](https://docs.ollama.com/import), then select **Refresh models**. The app does not download a model or switch to a cloud model.
 
 ## What works
@@ -41,6 +43,8 @@ Choose a standalone `.sqlite`, `.sqlite3`, or `.db` reporting snapshot, up to 6 
 - **Read-only workbook checks:** encrypted files, macro components, external workbook links, embedded objects, suspicious archive paths, and oversized workbook parts are rejected before worksheet parsing. No workbook code or external data source is run.
 - **Private chat:** enable **Private chat (not saved)** before sending. This starts a separate conversation that is kept in the tab only and is never added to the app's chat database. Reloading, closing the tab, or leaving private mode discards it. The prompt still goes to the selected local Ollama model. This is not encryption, and ordinary saved chats are unchanged.
 
+**Login scope:** This is one local workspace-owner login, not a multi-user admin system. The app stores a salted scrypt password verifier, not the password. There is no built-in password recovery. The login gates the application, but does not encrypt existing data files, browser storage, or backups or protect against someone who can access those directly through your Windows account. Lock Windows and use a separate Windows account for each person on a shared PC.
+
 ## Attachment safety on Windows
 
 Workbook, SQLite snapshot, and reference-file uploads are limited to supported file types. On Windows, the app asks [Microsoft Defender Antivirus](https://learn.microsoft.com/en-us/defender-endpoint/command-line-arguments-microsoft-defender-antivirus) to scan a temporary copy before parsing or adding it to chat context. If Defender does not confirm a clean scan, the app stops and reports the incident; it never runs attachments or attempts to repair the original. The app does not alter your Windows Security settings. Defender's cloud protection or sample submission follows your Windows configuration.
@@ -50,6 +54,10 @@ File analysis requires Microsoft Defender on Windows. If Defender is unavailable
 ## Error reporting
 
 An error message includes an incident ID when the app records it. In **Diagnostics**, refresh recent incidents, see their suggested next steps, and optionally download or clear the report. At most 40 incidents are kept in memory per launcher session. Reports contain only time, operation, code, HTTP status, incident ID, and a preset suggestion. No prompts, filenames, spreadsheet or database rows, SQL text, keys, or stack traces are collected by this report. The app never sends it automatically.
+
+## Workspace owner activity log
+
+While signed in, open **Activity log** and choose **Show recent activity**. The app writes timestamps, fixed action names, and outcomes to `%LOCALAPPDATA%\NolansAIAssistant\activity.log` on Windows. It keeps that file and two 512 KiB rolling archives; the app shows the most recent 100 entries. This includes sign-in attempts, note changes, history-save requests, workbook and SQL operations, and generic chat-request events (including private chat). A chat stream opening does not mean it completed. No usernames, passwords, prompts, SQL text, file names, or row data are logged. The files are local and editable through Windows, not a tamper-proof compliance log.
 
 ## Limits and data
 
@@ -66,6 +74,8 @@ After the first launch, run this from the repository in a second PowerShell wind
 Open the generated sample-expenses.xlsx in the app. Set Amount to Amount, Group by to Category, Duplicate key to ID, and Duplicates to Keep first. The expected subtotal is 26.00. The generator will not overwrite an existing sample workbook.
 
 ## Verify
+
+To verify the disposable `test` / `test` login, run `.\.venv\Scripts\python.exe -m unittest tests.test_local_login.LoginTests.test_demo_fixture_login -v`. The test creates and removes its own temporary workspace. `test` / `test` is not an app default and cannot be set through normal setup.
 
 After running the launcher once:
 
