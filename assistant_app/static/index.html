@@ -2,18 +2,72 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nolan's AI Assistant</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script></head>
-<body><header class="mast"><div><p class="eyebrow">LOCAL WORKSPACE</p><h1>Nolan's AI Assistant</h1></div><div class="actions"><span class="badge" id="connection" role="status">Checking Ollama</span><button id="lock-workspace" type="button">Lock workspace</button></div></header>
-<section class="overview" aria-labelledby="overview-title">
-<div><p class="eyebrow">WORKSPACE OVERVIEW</p><h2 id="overview-title">Dashboard</h2><a href="#sql-work">Open SQLite analyzer</a></div>
+<body class="workspace-app"><header class="mast"><div><p class="eyebrow">LOCAL WORKSPACE</p><h1><a href="#home">Nolan's AI Assistant</a></h1></div><div class="actions"><span class="badge" id="connection" role="status">Checking Ollama</span><button id="lock-workspace" type="button">Lock workspace</button></div></header>
+<nav class="workspace-nav" aria-label="Workspace navigation">
+<a href="#home" data-nav="home" aria-current="page">Home</a>
+<a href="#chat" data-nav="chat" class="tone-chat">Chat</a>
+<a href="#spreadsheets" data-nav="spreadsheets" class="tone-spreadsheets">Excel &amp; CSV</a>
+<a href="#sql" data-nav="sql" class="tone-sql">SQLite analyzer</a>
+<a href="#references" data-nav="references" class="tone-references">Reference files</a>
+<a href="#memory" data-nav="memory" class="tone-memory">Saved memory</a>
+<a href="#activity" data-nav="activity" class="tone-activity">Activity log</a>
+<a href="#diagnostics" data-nav="diagnostics" class="tone-diagnostics">Diagnostics</a>
+</nav>
+<main class="workspace" id="workspace">
+<section data-page="home" aria-labelledby="home-title">
+<div class="home-hero">
+  <p class="eyebrow">YOUR LOCAL AI WORKSPACE</p>
+  <h2 id="home-title" tabindex="-1">What do you want to work on?</h2>
+  <p>Chat, check a report, query a database, or pick up where you left off. Your tools live right here.</p>
+</div>
+<nav class="tool-grid" aria-label="Choose a tool">
+<a class="tool-card tone-chat" href="#chat">
+  <span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4V5Z M8 9h8m-8 3h5"/></svg></span>
+  <strong>Chat</strong><span class="tool-summary">Talk to your local model, pick up a saved conversation, or start a private chat.</span>
+  <span class="tool-open" aria-hidden="true">Open <span>→</span></span>
+</a>
+<a class="tool-card tone-spreadsheets" href="#spreadsheets">
+  <span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z M4 9h16M4 14h16M10 4v16"/></svg></span>
+  <strong>Excel &amp; CSV</strong><span class="tool-summary">Preview a workbook, check totals, and export a report.</span>
+  <span class="tool-open" aria-hidden="true">Open <span>→</span></span>
+</a>
+<a class="tool-card tone-sql" href="#sql">
+  <span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6c0-2 14-2 14 0s-14 2-14 0v12c0 2 14 2 14 0V6 M5 12c0 2 14 2 14 0"/></svg></span>
+  <strong>SQLite analyzer</strong><span class="tool-summary">Browse tables, draft a query, and review it before running.</span>
+  <span class="tool-open" aria-hidden="true">Open <span>→</span></span>
+</a>
+<a class="tool-card tone-references" href="#references">
+  <span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6m-6 4h6"/></svg></span>
+  <strong>Reference files</strong><span class="tool-summary">Add text or Markdown snippets to use in a chat.</span>
+  <span class="tool-open" aria-hidden="true">Open <span>→</span></span>
+</a>
+<a class="tool-card tone-memory" href="#memory">
+  <span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16H6z M9 8h6m-6 4h6m-6 4h3"/></svg></span>
+  <strong>Saved memory</strong><span class="tool-summary">Save notes the assistant can look up when you ask.</span>
+  <span class="tool-open" aria-hidden="true">Open <span>→</span></span>
+</a>
+<a class="tool-card tone-activity" href="#activity">
+  <span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h16M6 15V9m6 6V5m6 10v-3"/></svg></span>
+  <strong>Activity log</strong><span class="tool-summary">Review sign-ins and key actions, without their private contents.</span>
+  <span class="tool-open" aria-hidden="true">Open <span>→</span></span>
+</a>
+<a class="tool-card tone-diagnostics" href="#diagnostics">
+  <span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span>
+  <strong>Diagnostics</strong><span class="tool-summary">Find incident IDs and download a report to troubleshoot.</span>
+  <span class="tool-open" aria-hidden="true">Open <span>→</span></span>
+</a>
+</nav>
+<div class="home-dashboard" aria-labelledby="overview-title">
+<h2 id="overview-title">Workspace status</h2>
 <div class="metric-grid">
-<a class="metric" href="#chat-work"><span>Ollama models</span><strong id="dash-models">Checking</strong><small id="dash-model-note">Looking for the local service</small></a>
-<a class="metric" href="#chat-work"><span>Active model</span><strong id="dash-model">None selected</strong><small id="dash-response">No completed reply in this tab</small></a>
-<a class="metric" href="#chat-work"><span>Saved chats</span><strong id="dash-chats">Not loaded</strong><small>On this PC</small></a>
-<a class="metric" href="#workbook-work"><span>Latest report</span><strong id="dash-total">No report yet</strong><small id="dash-report-note">Preview and analyze a workbook</small></a>
-</div></section>
-<main class="layout"><section id="chat-work" class="panel">
-<div class="head"><div><p class="eyebrow">01 / CHAT</p><h2>Conversation</h2></div><div class="actions"><button id="new">New chat</button><button id="delete">Delete chat</button></div></div>
-<div class="toolbar"><label>Local model <select id="model"></select></label><button id="refresh">Refresh models</button><a id="memory-link" href="#memory-panel">Saved Memory</a><label>History <select id="history"></select></label></div>
+<a class="metric" href="#chat"><span>Ollama models</span><strong id="dash-models">Checking</strong><small id="dash-model-note">Looking for the local service</small></a>
+<a class="metric" href="#chat"><span>Active model</span><strong id="dash-model">None selected</strong><small id="dash-response">No completed reply in this tab</small></a>
+<a class="metric" href="#chat"><span>Saved chats</span><strong id="dash-chats">Not loaded</strong><small>On this PC</small></a>
+<a class="metric" href="#spreadsheets"><span>Latest report</span><strong id="dash-total">No report yet</strong><small id="dash-report-note">Preview and analyze a workbook</small></a>
+</div></div></section>
+<section id="chat-work" class="panel tool-page tone-chat" data-page="chat" aria-labelledby="chat-title" hidden>
+<div class="head"><div><p class="eyebrow">01 / CHAT</p><h2 id="chat-title" tabindex="-1">Conversation</h2></div><div class="actions"><button id="new">New chat</button><button id="delete">Delete chat</button></div></div>
+<div class="toolbar"><label>Local model <select id="model"></select></label><button id="refresh">Refresh models</button><a id="memory-link" href="#memory">Saved Memory</a><a href="#references">Reference files</a><label>History <select id="history"></select></label></div>
 <div id="messages" class="messages" aria-label="Conversation messages"></div>
 <div id="memory-sources" aria-live="polite"></div>
 <form id="chat-form"><label class="check"><input type="checkbox" id="private-mode"> Private chat (not saved)</label><label>Your message<textarea id="message" autocomplete="off" placeholder="Ask a question, or explain the spreadsheet results…" rows="3" maxlength="10000"></textarea></label>
@@ -21,8 +75,9 @@
 <label class="check"><input id="include-report" type="checkbox" disabled> Include the spreadsheet result in this message</label>
 <label class="check"><input id="include-docs" type="checkbox" disabled> Include matching snippets from the reference files</label>
 <div class="actions"><button class="primary" id="send" type="submit">Send</button><button type="button" id="stop" disabled>Stop</button></div><p id="chat-status" class="status" role="status"></p><p id="autosave-status" class="status" role="status">Autosave: on in this browser for drafts and the latest report.</p></form>
-</section><div class="stack"><section id="workbook-work" class="panel">
-<div class="head"><div><p class="eyebrow">02 / WORKBOOK</p><h2>Excel &amp; CSV</h2></div><span class="badge">Read only</span></div>
+</section>
+<section id="workbook-work" class="panel tool-page tone-spreadsheets" data-page="spreadsheets" aria-labelledby="sheet-title" hidden>
+<div class="head"><div><p class="eyebrow">02 / WORKBOOK</p><h2 id="sheet-title" tabindex="-1">Excel &amp; CSV</h2></div><span class="badge">Read only</span></div>
 <p>Choose a workbook, pick a worksheet, and preview the columns. Microsoft Defender must clear the file before analysis.</p>
 <label>Workbook <input id="file" type="file" accept=".xlsx,.csv"></label><p class="status" id="file-status" role="status"></p>
 <div class="grid"><label>Worksheet <select id="sheet"></select></label><label>Header row <input id="header" type="number" min="1" max="10000" value="1"></label></div>
@@ -33,11 +88,15 @@
 <label>Duplicate key <select id="duplicate-key"></select></label><label>Duplicates <select id="duplicates"><option value="keep">Keep and flag</option><option value="first">Keep first</option><option value="last">Keep last</option></select></label>
 <label>Date column <select id="date-column"></select></label><span></span><label>Start date <input id="start" type="date"></label><label>End date <input id="end" type="date"></label></div>
 <button class="primary" type="submit">Analyze worksheet</button></fieldset></form>
-<div id="results" aria-live="polite" class="results"></div><div class="actions"><button type="button" id="export" disabled>Review and download report</button><button type="button" id="forget-report">Clear saved report</button></div>
-</section><section class="panel"><p class="eyebrow">03 / SOURCES</p><h2>Reference files</h2>
+<div id="results" aria-live="polite" class="results"></div><div class="actions"><a class="action-link" href="#chat">Go to chat</a><button type="button" id="export" disabled>Review and download report</button><button type="button" id="forget-report">Clear saved report</button></div>
+</section>
+<section class="panel tool-page tone-references" data-page="references" aria-labelledby="refs-title" hidden><p class="eyebrow">REFERENCE MATERIAL</p><h2 id="refs-title" tabindex="-1">Reference files</h2>
 <p>Choose up to 10 small .txt or .md files. The local app checks them with Defender first. Matching lines go to Ollama only if you opt in for a message.</p>
-<label>Text or Markdown <input type="file" id="docs" accept=".txt,.md" multiple></label><p id="doc-status" class="status" role="status"></p></section><section class="panel" id="sql-work" aria-labelledby="sql-title">
-<div class="head"><div><p class="eyebrow">SQL WORKSPACE</p><h2 id="sql-title">SQLite analyzer</h2></div><span class="badge">Read only</span></div>
+<label>Text or Markdown <input type="file" id="docs" accept=".txt,.md" multiple></label><p id="doc-status" class="status" role="status"></p>
+<p>To use the selected files, go to Chat and check <strong>Include matching snippets from the reference files</strong> before sending.</p><a class="action-link" href="#chat">Go to chat</a>
+</section>
+<section class="panel tool-page tone-sql" id="sql-work" data-page="sql" aria-labelledby="sql-title" hidden>
+<div class="head"><div><p class="eyebrow">SQL WORKSPACE</p><h2 id="sql-title" tabindex="-1">SQLite analyzer</h2></div><span class="badge">Read only</span></div>
 <p>Choose a standalone SQLite backup (up to 6 MiB). The app checks it with Microsoft Defender. Queries cannot edit the database or connect to a live server.</p>
 <label>SQLite backup <input id="sql-file" type="file" accept=".db,.sqlite,.sqlite3"></label>
 <div class="actions"><button type="button" id="sql-clear">Clear SQL workspace</button></div>
@@ -50,24 +109,25 @@
 <button type="submit" class="primary" id="sql-run">Run read-only query</button></form>
 </div>
 <p id="sql-status" class="status" role="status"></p><div id="sql-results" class="scroll"></div>
-</section></div>
-</main>
-<section id="memory-panel" class="overview diagnostics" aria-labelledby="memory-title">
-<div class="panel"><div class="head"><div><p class="eyebrow">SAVED KNOWLEDGE</p><h2 id="memory-title">Saved Memory</h2></div><span class="badge">Local notes only</span></div>
-<p>Save facts or project notes you want Nolan's AI Assistant to look up later. Chats and files are not automatically added.</p>
+</section>
+<section class="panel tool-page tone-memory" data-page="memory" aria-labelledby="memory-title" hidden>
+<div class="head"><div><p class="eyebrow">SAVED KNOWLEDGE</p><h2 id="memory-title" tabindex="-1">Saved Memory</h2></div><span class="badge">Local notes only</span></div>
+<p id="memory-private-notice" hidden>Saved Memory is unavailable during Private Chat. <a href="#chat">Return to chat</a> to change modes.</p>
+<div id="memory-panel"><p>Save facts or project notes you want Nolan's AI Assistant to look up later. Chats and files are not automatically added.</p>
 <form id="memory-form"><label>Note title <input id="note-title" maxlength="90" required></label>
 <label>What to remember <textarea id="note-body" rows="3" maxlength="2000" required></textarea></label>
 <button id="memory-save" class="primary" type="submit">Save note</button></form>
 <p id="memory-status" class="status" role="status"></p><div id="memory-list" class="scroll"></div>
 </div></section>
-<section class="overview diagnostics" aria-labelledby="diagnostics-title">
-<div class="panel"><div class="head"><div><p class="eyebrow">04 / SUPPORT</p><h2 id="diagnostics-title">Diagnostics</h2></div><span class="badge">Never sent automatically</span></div>
+<section class="panel tool-page tone-diagnostics" data-page="diagnostics" aria-labelledby="diagnostics-title" hidden>
+<div class="head"><div><p class="eyebrow">04 / SUPPORT</p><h2 id="diagnostics-title" tabindex="-1">Diagnostics</h2></div><span class="badge">Never sent automatically</span></div>
 <p>Recent errors from this app session. Reports contain only incident codes, times, and suggested next steps, not chat text or workbook data.</p>
 <p class="status" id="diagnostics-status" role="status"></p><div id="diagnostics-list" class="scroll"></div>
 <div class="actions"><button id="refresh-errors">Refresh errors</button><button id="download-errors" disabled>Download error report</button><button id="clear-errors" disabled>Clear errors</button></div>
-</div></section>
-<section class="overview diagnostics" aria-labelledby="audit-title"><div class="panel">
-<div class="head"><div><p class="eyebrow">WORKSPACE OWNER</p><h2 id="audit-title">Activity log</h2></div><span class="badge">Stored on this PC</span></div>
+</section>
+<section class="panel tool-page tone-activity" data-page="activity" aria-labelledby="audit-title" hidden>
+<div class="head"><div><p class="eyebrow">WORKSPACE OWNER</p><h2 id="audit-title" tabindex="-1">Activity log</h2></div><span class="badge">Stored on this PC</span></div>
 <p>Sign-ins and key app actions. The log leaves out passwords, usernames, prompts, SQL, and file or note contents.</p>
 <button type="button" id="audit-refresh">Show recent activity</button><p class="status" id="audit-status" role="status"></p>
-<div class="scroll" id="audit-events"></div></div></section><footer>Local by design. The app does not publish your data or use a cloud model.</footer></body></html>
+<div class="scroll" id="audit-events"></div></section>
+</main><footer>Local by design. The app does not publish your data or use a cloud model.</footer></body></html>

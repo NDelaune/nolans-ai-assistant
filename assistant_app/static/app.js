@@ -175,6 +175,7 @@ function controls() {
   $("history").disabled ||= privateMode;
   $("use-memory").disabled = busy || privateMode || !notesReady;
   $("memory-panel").hidden = privateMode;
+  $("memory-private-notice").hidden = !privateMode;
   $("forget-report").disabled = privateMode || !hasSavedReport;
   $("memory-link").hidden = privateMode;
   $("send").disabled = busy || conflict || !ready || !$("model").value;
@@ -558,6 +559,7 @@ async function listNotes() {
       };
     }
     notesReady = true;
+    if (/^#note-[a-f0-9]{32}$/.test(location.hash) && !privateMode) navigateWorkspace(false);
     status("memory-status", payload.notes.length ? payload.notes.length + " saved note(s)." : "No saved notes yet.");
   } catch(error) {
     if (current !== memoryListVersion) return;
@@ -759,6 +761,37 @@ $("audit-refresh").onclick = async () => {
     if (!locking) status("audit-status",error.message,true);
   }
 };
+
+const pageSections = [...document.querySelectorAll("[data-page]")];
+const pageNav = [...document.querySelectorAll("[data-nav]")];
+const oldPages = new Map([["chat-work","chat"],["workbook-work","spreadsheets"],["sql-work","sql"],
+  ["memory-panel","memory"]]);
+function navigateWorkspace(moveFocus) {
+  const hash = location.hash.slice(1);
+  const noteLink = /^note-[a-f0-9]{32}$/.test(hash) && !privateMode;
+  const destination = noteLink ? "memory" : oldPages.get(hash) || hash;
+  const current = pageSections.find(section => section.dataset.page === destination) || pageSections[0];
+  for (const section of pageSections) section.hidden = section !== current;
+  for (const link of pageNav) {
+    if (link.dataset.nav === current.dataset.page) link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  }
+  const heading = $(current.getAttribute("aria-labelledby"));
+  document.title = current.dataset.page === "home" ? "Nolan's AI Assistant" : heading.textContent + " | Nolan's AI Assistant";
+  if (noteLink) {
+    const note = $(hash);
+    if (note) { note.open = true; note.scrollIntoView({block:"nearest"}); return; }
+  }
+  if (moveFocus) {
+    heading.focus({preventScroll:true});
+    window.scrollTo(0,0);
+    // Updates continue off-page. Restore chat scroll when the pane is visible.
+    if (current.dataset.page === "chat") $("messages").scrollTop = $("messages").scrollHeight;
+  }
+}
+window.addEventListener("hashchange", () => navigateWorkspace(true));
+navigateWorkspace(false);
+
 let diagnosticSnapshot = null;
 let diagnosticRequest = 0;
 async function refreshErrors() {

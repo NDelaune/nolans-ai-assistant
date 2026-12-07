@@ -12,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from examples.make_sample_sqlite import create as make_sqlite
 from .login_helpers import unlock_browser
+from .workspace_helpers import go
 from .test_assistant import fixture
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,11 +58,14 @@ def main():
                 assert int(page.locator("#dash-models").inner_text()) >= 1
                 expect(page.locator("#dash-chats")).to_have_text("0")
                 expect(page.locator("#dash-total")).to_have_text("No report yet")
+                go(page, expect, "spreadsheets")
                 page.locator("#file").set_input_files(str(xlsx))
                 expect(page.locator("#sheet")).to_contain_text("Expenses")
                 expect(page.locator("#file-status")).to_contain_text("Microsoft Defender found no threats")
+                go(page, expect, "references")
                 page.locator("#docs").set_input_files({"name":"example.md","mimeType":"text/markdown","buffer":b"# Harmless reference"})
                 expect(page.locator("#doc-status")).to_contain_text("1 reference file(s) passed the Defender check.")
+                go(page, expect, "spreadsheets")
                 page.locator("#sheet").select_option("Expenses")
                 page.locator("#preview").click()
                 expect(page.locator("#preview-data")).to_contain_text("Expenses!A1:D6")
@@ -88,7 +92,9 @@ def main():
                 expect(page.locator("#export")).to_be_disabled()
                 assert hashlib.sha256(xlsx.read_bytes()).digest() == digest
 
+                go(page, expect, "chat")
                 page.locator("#message").fill("unfinished synthetic chat draft")
+                go(page, expect, "memory")
                 page.locator("#note-title").fill("LanternDesk release")
                 page.locator("#note-body").fill("The LanternDesk release verification code is LANTERN_OK.")
                 page.reload()
@@ -99,15 +105,18 @@ def main():
                 expect(page.locator("#file-status")).to_contain_text("Recovered the last saved report")
                 page.locator("#memory-save").click()
                 expect(page.locator("#memory-list")).to_contain_text("LanternDesk release")
+                go(page, expect, "chat")
                 page.locator("#message").fill("What is the LanternDesk release verification code? Reply with only the code.")
                 page.locator("#send").click()
                 expect(page.locator("#chat-status")).to_contain_text("Reply complete",timeout=120000)
                 expect(page.locator("#memory-sources summary")).to_have_text("Saved notes matched: 1")
                 expect(page.locator(".message.assistant")).to_contain_text("LANTERN_OK")
+                go(page, expect, "memory")
                 page.locator("#memory-list summary").click()
                 page.once("dialog",lambda d:d.accept())
                 page.get_by_role("button",name="Forget note").click()
                 expect(page.locator("#memory-status")).to_have_text("No saved notes yet.")
+                go(page, expect, "chat")
                 page.once("dialog",lambda d:d.accept())
                 page.locator("#delete").click()
                 expect(page.locator("#dash-chats")).to_have_text("0")
@@ -150,7 +159,10 @@ def main():
                 page.locator("#private-mode").check()
                 expect(page.locator("#history")).to_be_disabled()
                 expect(page.locator("#use-memory")).to_be_disabled()
+                go(page, expect, "memory")
                 expect(page.locator("#memory-panel")).to_be_hidden()
+                expect(page.locator("#memory-private-notice")).to_be_visible()
+                go(page, expect, "chat")
                 page.locator("#message").fill("Reply with exactly: PRIVATE_OK")
                 page.locator("#send").click()
                 expect(page.locator("#chat-status")).to_contain_text("Not saved",timeout=120000)
@@ -161,6 +173,7 @@ def main():
                 expect(page.locator("#message")).not_to_have_value("private draft must not return")
                 expect(page.locator("#dash-chats")).to_have_text("0")
                 expect(page.locator(".message.assistant")).to_have_count(0)
+                go(page, expect, "sql")
                 sql_fixture = Path(temp, "browser-sales.sqlite3")
                 make_sqlite(sql_fixture)
                 sql_original = sql_fixture.read_bytes()
@@ -183,8 +196,10 @@ def main():
                 expect(page.locator("#sql-results tr")).to_have_count(0)
 
                 expect(page.locator("#diagnostics-status")).to_contain_text("No errors recorded")
+                go(page, expect, "spreadsheets")
                 page.locator("#file").set_input_files({"name":"private-demo.xlsx","mimeType":"application/octet-stream","buffer":b"not an xlsx"})
                 expect(page.locator("#file-status")).to_contain_text("Incident:")
+                go(page, expect, "diagnostics")
                 expect(page.locator("#diagnostics-list")).to_contain_text("SPREADSHEET_INVALID")
                 page.once("dialog",lambda d:d.accept())
                 with page.expect_download() as incident:

@@ -27,6 +27,8 @@ To run it from a terminal instead, type `powershell` in File Explorer's address 
 
 ## 3. Send your first chat message
 
+After signing in, choose **Chat** from **Home**. Each tool has its own page. The top navigation lets you switch tools without reloading or losing work in the current tab.
+
 1. In **Conversation**, pick an installed **Local model**. The **Active model** card on the dashboard shows which one is selected.
 2. Type a short message such as `Explain in one sentence what a spreadsheet subtotal is.` Select **Send**. You should see the reply appear as Ollama produces it.
 3. Use **Stop** to cancel a reply and recover the draft. Use **New chat** to start fresh, **History** to reopen a saved conversation, or **Delete chat** to remove one from the local history. Ollama must be running for chat, but Excel/CSV calculations and manually written SQLite queries do not need a model.
@@ -42,7 +44,7 @@ Keep the app running. Open a **second** PowerShell window in the extracted proje
 
 The command creates `sample-expenses.xlsx` in that folder. If the file already exists, use the existing copy or rename it before rerunning the generator. It will not overwrite an existing file.
 
-1. In **Excel & CSV**, choose `sample-expenses.xlsx` under **Workbook**. Choose the **Expenses** worksheet, keep **Header row** at `1`, and leave **Cell range** blank.
+1. Open **Excel & CSV** from Home or the top navigation, then choose `sample-expenses.xlsx` under **Workbook**. Choose the **Expenses** worksheet, keep **Header row** at `1`, and leave **Cell range** blank.
 2. Wait for **Microsoft Defender found no threats**, then select **Preview worksheet**. Check that the headers are **ID**, **Category**, **Amount**, and **Date**.
 3. In **Report settings**, set **Amount** to **Amount**, **Group by** to **Category**, **Duplicate key** to **ID**, and **Duplicates** to **Keep first**. Leave the date filters blank for this demo. Select **Analyze worksheet**.
 4. Compare the result with the expected values:
@@ -54,7 +56,7 @@ The command creates `sample-expenses.xlsx` in that folder. If the file already e
    | Office | 8.30 |
    | Included rows | 3 of 4 |
 
-   You should also see one repeated row and a source range of `Expenses!A1:D5`. The dashboard's **Latest report** should show `26.00`.
+   You should also see one repeated row and a source range of `Expenses!A1:D5`. Home's **Latest report** should show `26.00`.
 
 5. To get a plain-language explanation, go back to **Conversation**, check **Include the spreadsheet result in this message**, and ask: `Which category was highest, and what was the verified total?` The checkbox attaches the calculated summary to that message. Check the answer against the displayed report; the model should explain the numbers, not recalculate them.
 6. To save a separate report, select **Review and download report**, then confirm. Your browser downloads a JSON report; it does not replace the Excel file.
@@ -70,7 +72,7 @@ For your own data, start with a copy of a small `.xlsx` or UTF-8 `.csv`. The sel
 
 ## Query a SQLite backup
 
-1. Open **SQLite analyzer** from the dashboard. Select a standalone `.sqlite`, `.sqlite3`, or `.db` reporting copy, up to 6 MiB. Use your database's [SQLite backup tools](https://www.sqlite.org/backup.html) to make a consistent snapshot in DELETE journal mode. Do not copy a live write-ahead-log database file by itself.
+1. Open **SQLite analyzer** from Home or the top navigation. Select a standalone `.sqlite`, `.sqlite3`, or `.db` reporting copy, up to 6 MiB. Use your database's [SQLite backup tools](https://www.sqlite.org/backup.html) to make a consistent snapshot in DELETE journal mode. Do not copy a live write-ahead-log database file by itself.
 2. Expand the tables to see their columns. Write a query yourself, or select up to eight tables and describe the columns, labels, filters, groups, and order you want. For example: “Show each region and total sales in cents, highest total first.”
 3. Select **Draft SQL with local model** if you want help. Only your request and the selected schema go to local Ollama; no rows are sent. Nothing runs automatically. Check the SQL and edit it if needed before selecting **Run read-only query**.
 4. The preview shows up to 100 rows and 48 columns. Long cell values may be shortened, and expensive queries are stopped. **Clear SQL workspace** removes the selected backup, request, query, and results from the tab. It does not edit the backup. Queries and results are not autosaved or added to chat history.
@@ -103,7 +105,7 @@ Select **Lock workspace** when stepping away. Open **Activity log → Show recen
 | SQL draft doesn't match the request | Name the exact output columns, grouping, filters, and sort order. Edit the SQL after reviewing it, or run a manually written query. |
 | **History changed in another tab** | Download your unsaved conversation first if you want to keep it, then reload saved history. The older tab cannot overwrite newer work. |
 | **Local session not recognized** | Reload the assistant tab. A restart creates a new request token for the current launcher session. |
-| An error has an incident ID | Scroll to **Diagnostics** and look for the matching ID and next step. You can **Download error report** if needed. It does not include prompts, filenames, SQL text, or workbook or database rows. It is not sent automatically. |
+| An error has an incident ID | Open **Diagnostics** and look for the matching ID and next step. You can **Download error report** if needed. It does not include prompts, filenames, SQL text, or workbook or database rows. It is not sent automatically. |
 
 To shut down the assistant, press **Ctrl+C** in the terminal that launched it. Your saved chats and notes stay on your PC. The normal draft and latest completed report return in the same browser at the same address. Private Chat and the in-memory diagnostic list do not carry over.
 

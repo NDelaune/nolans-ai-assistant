@@ -17,9 +17,13 @@ A Windows-first local workspace for Ollama chat, Excel/CSV reports, and read-onl
 
 The app prefers `qwen3.8:27b` if installed. Otherwise choose any listed local model. Register custom models in Ollama first using the [Ollama import guide](https://docs.ollama.com/import), then select **Refresh models**. The app does not download a model or switch to a cloud model.
 
+## Find your tools
+
+After signing in, **Home** shows color-coded cards for Chat, Excel & CSV, SQLite, Reference files, Saved Memory, Activity log, and Diagnostics. Use the navigation bar to move between pages. Switching pages in the same tab keeps drafts, selected files, and current results in place. Reloading still follows the regular autosave and private-chat rules.
+
 ## What works
 
-- **Dashboard:** see the local model count, selected model, last completed reply time in this tab, saved chats, and the latest spreadsheet total and source range. Empty states are labeled rather than displayed as zero.
+- **Workspace status (Home):** see the local model count, selected model, last completed reply time in this tab, saved chats, and the latest spreadsheet total and source range. Empty states are labeled rather than displayed as zero.
 
 - **Chat:** model picker, streamed replies, Stop, local conversation history, and New Chat / Delete Chat. If a reply fails or is stopped, the unsaved prompt returns to the composer.
 - **Excel and CSV:** select a file, worksheet, header row, and optionally a range. Preview the columns, then choose an amount, category, date filter, and duplicate policy. The app calculates Decimal totals, flags blanks and duplicates, and reports the source cell range. To compare two periods, run the same report with each date filter. The source file is never edited. Formula results are not recalculated; cached results can be stale and unavailable results are counted, not silently replaced with zero.

@@ -2,3 +2,72 @@
 
 .overview{max-width:1390px;margin:0 auto 18px;padding:0 24px}.overview h2{margin-bottom:10px}.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.metric{border:1px solid var(--edge);padding:12px 14px;border-radius:12px;background:var(--panel);text-decoration:none;color:var(--text);min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:2px}.metric:hover{background:var(--soft);border-color:var(--accent)}.metric span,.metric small{color:var(--muted);font-size:.78rem}.metric strong{font-size:1.1rem;line-height:1.3}.metric small{min-height:1.1em}section[id]{scroll-margin-top:10px}@media(max-width:830px){.overview{padding:0 12px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .login-shell{max-width:560px}.login-shell .primary{margin-top:8px}.diagnostics{margin-top:18px}.diagnostics .actions{margin-top:8px}.memory-note{padding:9px;margin:5px 0;border:1px solid var(--edge);border-radius:8px}.memory-note pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:.5em 0}.memory-sources{padding:8px;border:1px solid var(--edge);margin-bottom:8px;border-radius:8px}.memory-sources summary{cursor:pointer;color:var(--accent)}
+
+/* Workspace navigation. Actions use the current section's color plus specific
+   success or destructive roles, so color never replaces an action label. */
+:root{--workspace-bg:#0e1424;--workspace-fg:#edf1fb}
+body.workspace-app{background:radial-gradient(ellipse at 16% -18%,#281d4a 0,transparent 51%),var(--workspace-bg);color:var(--workspace-fg);--panel:#191f32;--soft:#232b42;--edge:#3e4964;--muted:#c1cbe0;--accent:#d3bcff}
+.workspace-app a{color:#d9d0ff}
+.workspace-app .mast{max-width:1240px;align-items:center}
+.mast h1 a{color:inherit;text-decoration:none}
+.workspace-app #lock-workspace{background:#34305f;border-color:#7160a3;color:#faf4ff}
+.workspace-nav{display:flex;gap:8px;flex-wrap:wrap;max-width:1240px;margin:0 auto;padding:0 24px 16px;border-bottom:1px solid #30384e}
+.workspace-nav a{display:inline-block;text-decoration:none;font-weight:650;font-size:.87rem;padding:7px 11px;border-radius:8px;color:#d6def1;--tone:#d3bcff;--ink:#291943}
+.workspace-nav a:hover{background:#29334e}
+.workspace-nav a[aria-current="page"]{background:var(--tone);color:var(--ink)}
+.workspace{max-width:1240px;padding:22px 24px 0}
+.home-hero{border:1px solid #514773;border-radius:20px;padding:23px 27px;margin-bottom:18px;background:linear-gradient(113deg,#292040 0%,#22284c 58%,#18384b 100%);position:relative}
+.home-hero h2{font-size:clamp(1.55rem,4vw,2.45rem);line-height:1.18;margin:.35em 0 .25em;letter-spacing:-.025em}
+.home-hero p:not(.eyebrow){color:#e1e1f2;margin-bottom:0;max-width:44em}
+.tool-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.tone-chat{--tone:#cdb5ff;--ink:#2b1650;--tint:#39285a}
+.tone-spreadsheets{--tone:#98e7c4;--ink:#123b2d;--tint:#1f4b43}
+.tone-sql{--tone:#a5d5ff;--ink:#14354f;--tint:#203e61}
+.tone-references{--tone:#f9cc84;--ink:#402b15;--tint:#533a2b}
+.tone-memory{--tone:#ffaecd;--ink:#4e1b38;--tint:#512940}
+.tone-activity{--tone:#a9e1ea;--ink:#113a42;--tint:#204958}
+.tone-diagnostics{--tone:#ffb399;--ink:#4c241e;--tint:#50352f}
+.workspace-nav a[class*="tone-"],.tool-card,.tool-page{--accent:var(--tone)}
+.workspace-nav .tone-chat{--tone:#cdb5ff;--ink:#2b1650}
+.workspace-nav .tone-spreadsheets{--tone:#98e7c4;--ink:#123b2d}
+.workspace-nav .tone-sql{--tone:#a5d5ff;--ink:#14354f}
+.workspace-nav .tone-references{--tone:#f9cc84;--ink:#402b15}
+.workspace-nav .tone-memory{--tone:#ffaecd;--ink:#4e1b38}
+.workspace-nav .tone-activity{--tone:#a9e1ea;--ink:#113a42}
+.workspace-nav .tone-diagnostics{--tone:#ffb399;--ink:#4c241e}
+a.tool-card{display:flex;flex-direction:column;align-items:flex-start;gap:7px;color:var(--workspace-fg);min-width:0;text-decoration:none;padding:15px 14px 13px;border-radius:14px;border:1px solid #46516e;border-top:3px solid var(--tone);background:linear-gradient(155deg,var(--tint),#1b2339 62%);transition:transform .15s,border-color .15s}
+a.tool-card:hover{border-color:var(--tone);transform:translateY(-2px)}
+.tool-card strong{font-size:1.02rem;line-height:1.25}
+.tool-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;color:var(--ink);background:var(--tone);margin-bottom:3px}
+.tool-icon svg{height:22px;width:22px}
+.tool-summary{color:#cbd4eb;font-size:.86rem;line-height:1.45}
+.tool-open{display:flex;gap:6px;align-items:center;color:var(--tone);font-weight:760;font-size:.8rem;margin-top:auto;padding-top:4px}
+.home-dashboard{margin-top:24px}.home-dashboard h2{font-size:1.1rem}
+.workspace-app .metric{color:var(--workspace-fg)}
+.workspace-app .metric:hover{border-color:#d3bcff}
+.tool-page{border-top:3px solid var(--tone);max-width:980px;margin:0 auto;padding:20px 24px}
+.tool-page .head{margin-bottom:8px}
+.tool-page h2{font-size:clamp(1.35rem,3vw,1.7rem);margin-bottom:.25rem}
+.tool-page button.primary,.tool-page .action-link{background:var(--tone);border-color:var(--tone);color:var(--ink)}
+.tool-page .action-link{display:inline-block;padding:7px 11px;border-radius:8px;font-size:.85rem;font-weight:725;text-decoration:none}
+.tool-page button:not(.primary){border-color:#667597}
+.tool-page button#stop,.tool-page button#delete,.tool-page button#forget-report,.tool-page button#clear-errors,.tool-page button#sql-clear{background:#532c44;border-color:#8b4d70;color:#ffe4ef}
+.tool-page #sql-draft,.tool-page #preview,.tool-page #refresh-errors,.tool-page #refresh,.tool-page #audit-refresh{background:var(--tint);border-color:var(--tone);color:var(--tone)}
+.workspace-app input:not([type=checkbox]),.workspace-app select,.workspace-app textarea{background:#10172a;color:var(--workspace-fg)}
+.workspace-app .message.user{background:#30345d}
+.tool-page .results{overflow:auto}
+#sql-draft-form,#sql-run-form{margin:12px 0}
+.workspace-app [hidden]{display:none!important}
+@media(max-width:960px){.tool-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:670px){
+  .workspace,.workspace-nav{padding-left:12px;padding-right:12px}
+  .workspace-nav{gap:5px;padding-bottom:12px}
+  .workspace-nav a{padding:6px 9px;font-size:.8rem}
+  .tool-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .home-hero{padding:17px}
+  .tool-page{padding:14px}
+  .workspace-app .mast .badge{white-space:normal}
+}
+@media(max-width:500px){.workspace-app .mast{flex-direction:column;align-items:flex-start;gap:9px}}
+@media(max-width:390px){.tool-page .grid{grid-template-columns:1fr}.tool-page .grid>span:empty{display:none}}
+@media(prefers-reduced-motion:reduce){a.tool-card{transition:none}a.tool-card:hover{transform:none}}
