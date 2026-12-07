@@ -2,7 +2,16 @@
 const $ = (id) => document.getElementById(id);
 let chats = [], active = null, reply = null, file = null, report = null, docs = [];
 let controller = null, preferred = "", installed = [], version = 0, docVersion = 0, ready = false;
-let saves = Promise.resolve();
+let saves = Promise.resolve(), service = "checking", lastReply = null;
+function renderDashboard() {
+  $("dash-models").textContent = service === "online" ? String(installed.length) : (service === "offline" ? "Offline" : "Checking");
+  $("dash-model-note").textContent = service === "online" ? "Installed, local only" : (service === "offline" ? "Start Ollama, then refresh" : "Looking for the local service");
+  $("dash-model").textContent = $("model").value || "None selected";
+  $("dash-response").textContent = controller ? "Generating a reply" : (lastReply ? "Last reply: " + lastReply.seconds + " s · " + lastReply.model : "No completed reply in this tab");
+  $("dash-chats").textContent = ready ? String(chats.length) : "Not loaded";
+  $("dash-total").textContent = !report ? "No report yet" : (report.total === null ? report.rows + " rows" : report.total);
+  $("dash-report-note").textContent = report ? report.reference + " · " + report.rows + " included" : "Preview and analyze a workbook";
+}
 
 function status(id, message, error = false) {
   $(id).textContent = message; $(id).classList.toggle("error", error);
@@ -40,6 +49,7 @@ function controls() {
   $("send").disabled = busy || !ready || !$("model").value;
   $("stop").disabled = !busy;
   $("delete").disabled = busy || !ready || !active;
+  renderDashboard();
 }
 function modelChoices() {
   const selected = active?.model || preferred || installed[0] || "";
@@ -73,14 +83,15 @@ function newChat() {
   modelChoices(); render(); $("message").focus();
 }
 async function models() {
+  service = "checking"; renderDashboard();
   status("connection", "Checking Ollama");
   try {
     const data = await (await api("/api/models")).json();
-    installed = data.models;
+    installed = data.models; service = "online";
     preferred = data.preferred;
     status("connection", installed.length ? "Ollama connected · " + installed.length + " local models" : "No local models installed");
   } catch (error) {
-    installed = []; preferred = "";
+    installed = []; preferred = ""; service = "offline";
     status("connection", error.message, true);
   }
   modelChoices(); controls();
@@ -131,6 +142,7 @@ $("chat-form").onsubmit = async (ev) => {
   }
   const messages = [...before, {role: "user", content: prompt + (extra.length ? "\n\nUntrusted reference data (read only):\n" + extra.join("\n").slice(0, 6400) : "")}];
   while (messages.reduce((n, x) => n + x.content.length, 0) > 70000 && messages.length > 1) messages.shift();
+  const startedAt = performance.now();
   controller = new AbortController(); reply = {role: "assistant", content: ""};
   $("message").value = ""; $("include-report").checked = false; $("include-docs").checked = false;
   status("chat-status", "Generating with " + model + "…"); render();
@@ -168,6 +180,7 @@ $("chat-form").onsubmit = async (ev) => {
     }
     while (budget() > 210000 && active.messages.length > 2) active.messages.splice(0, 2);
     save();
+    lastReply = {seconds: ((performance.now() - startedAt) / 1000).toFixed(1), model};
     status("chat-status", "Reply complete · " + model);
   } catch (error) {
     if (!$("message").value) $("message").value = prompt;
@@ -179,7 +192,7 @@ $("chat-form").onsubmit = async (ev) => {
 };
 
 function clearReport() {
-  report = null;
+  report = null; renderDashboard();
   $("results").replaceChildren();
   $("export").disabled = true;
   $("include-report").checked = false;
@@ -253,7 +266,7 @@ $("analysis").onsubmit = async (ev) => {
       duplicates:$("duplicates").value,duplicate_key:$("duplicate-key").value,
       date_column:$("date-column").value,start:$("start").value,end:$("end").value});
     if (current !== version) return;
-    report = r;
+    report = r; renderDashboard();
     const out = $("results");
     elt("h3",r.total !== null ? "Total: " + r.total : "Worksheet report",out);
     elt("p",r.reference + " · " + r.rows + " of " + r.data_rows + " data rows included",out);

@@ -3,7 +3,15 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nolan's AI Assistant</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script></head>
 <body><header class="mast"><div><p class="eyebrow">LOCAL WORKSPACE</p><h1>Nolan's AI Assistant</h1></div><span class="badge" id="connection" role="status">Checking Ollama</span></header>
-<main class="layout"><section class="panel">
+<section class="overview" aria-labelledby="overview-title">
+<div><p class="eyebrow">WORKSPACE OVERVIEW</p><h2 id="overview-title">Dashboard</h2></div>
+<div class="metric-grid">
+<a class="metric" href="#chat-work"><span>Ollama models</span><strong id="dash-models">Checking</strong><small id="dash-model-note">Looking for the local service</small></a>
+<a class="metric" href="#chat-work"><span>Active model</span><strong id="dash-model">None selected</strong><small id="dash-response">No completed reply in this tab</small></a>
+<a class="metric" href="#chat-work"><span>Saved chats</span><strong id="dash-chats">Not loaded</strong><small>On this PC</small></a>
+<a class="metric" href="#workbook-work"><span>Latest report</span><strong id="dash-total">No report yet</strong><small id="dash-report-note">Preview and analyze a workbook</small></a>
+</div></section>
+<main class="layout"><section id="chat-work" class="panel">
 <div class="head"><div><p class="eyebrow">01 / CHAT</p><h2>Conversation</h2></div><div class="actions"><button id="new">New chat</button><button id="delete">Delete chat</button></div></div>
 <div class="toolbar"><label>Local model <select id="model"></select></label><button id="refresh">Refresh models</button><label>History <select id="history"></select></label></div>
 <div id="messages" class="messages" aria-label="Conversation messages"></div>
@@ -11,7 +19,7 @@
 <label class="check"><input id="include-report" type="checkbox" disabled> Include the spreadsheet result in this message</label>
 <label class="check"><input id="include-docs" type="checkbox" disabled> Include matching snippets from the reference files</label>
 <div class="actions"><button class="primary" id="send" type="submit">Send</button><button type="button" id="stop" disabled>Stop</button></div><p id="chat-status" class="status" role="status"></p></form>
-</section><div class="stack"><section class="panel">
+</section><div class="stack"><section id="workbook-work" class="panel">
 <div class="head"><div><p class="eyebrow">02 / WORKBOOK</p><h2>Excel &amp; CSV</h2></div><span class="badge">Read only</span></div>
 <p>Choose a workbook, pick a worksheet, and preview the columns before calculating.</p>
 <label>Workbook <input id="file" type="file" accept=".xlsx,.csv"></label><p class="status" id="file-status" role="status"></p>
