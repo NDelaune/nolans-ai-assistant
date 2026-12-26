@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "nolans-ai-assistant | How the system works",
+    "subtitle": "Source snapshot 3883581 | Select a component for source references",
+    "locale": "en",
+    "output": "architecture.html",
+    "quality_profile": "showcase",
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "Workspace dashboard",
+      "sublabel": "Browser UI",
+      "explanation": "assistant_app/static/app.js and index.html implement local chat, spreadsheets, SQLite, notes, and reporting."
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Local API",
+      "sublabel": "Authenticated requests",
+      "explanation": "assistant_app/server.py routes requests; local_auth.py gates workspace sessions."
+    },
+    {
+      "id": "safety",
+      "type": "backend",
+      "label": "Attachment review",
+      "sublabel": "File safety",
+      "explanation": "assistant_app/file_safety.py scans bounded supported attachments; Defender is required on Windows."
+    },
+    {
+      "id": "analysis",
+      "type": "backend",
+      "label": "Data analysis",
+      "sublabel": "Excel and SQLite",
+      "explanation": "assistant_app/sheets.py calculates exact spreadsheet totals; sql_analyzer.py validates and runs read-only queries."
+    },
+    {
+      "id": "memory",
+      "type": "backend",
+      "label": "Saved notes and chat",
+      "sublabel": "Keyword retrieval",
+      "explanation": "assistant_app/memory.py implements local FTS retrieval; server.py controls saved history and private chat."
+    },
+    {
+      "id": "model",
+      "type": "external",
+      "label": "Ollama runtime",
+      "sublabel": "Local chat and SQL draft",
+      "explanation": "assistant_app/server.py calls selected local models for streaming chat and optional SQL drafting."
+    },
+    {
+      "id": "log",
+      "type": "database",
+      "label": "Local activity records",
+      "sublabel": "Fixed event labels",
+      "explanation": "assistant_app/audit.py and diagnostics.py record bounded metadata, not prompts or row data."
+    }
+  ],
+  "connections": [
+    {
+      "id": "edge0",
+      "from": "ui",
+      "to": "api",
+      "label": "Local requests",
+      "variant": "emphasis"
+    },
+    {
+      "id": "edge1",
+      "from": "api",
+      "to": "safety",
+      "label": "Check attachment"
+    },
+    {
+      "id": "edge2",
+      "from": "safety",
+      "to": "analysis",
+      "label": "Approved files"
+    },
+    {
+      "id": "edge3",
+      "from": "api",
+      "to": "memory",
+      "label": "Notes / history"
+    },
+    {
+      "id": "edge4",
+      "from": "api",
+      "to": "model",
+      "label": "Chat / draft"
+    },
+    {
+      "id": "edge5",
+      "from": "api",
+      "to": "log",
+      "label": "Record event"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Scope and limitations",
+      "items": [
+        "Private chat bypasses saved-memory retrieval and history autosave.",
+        "Login is not data encryption; scans are not a malware guarantee."
+      ]
+    }
+  ]
+}
